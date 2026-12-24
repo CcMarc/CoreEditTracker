@@ -2,7 +2,7 @@
 
 ![CoreEditTracker](https://socialify.git.ci/CcMarc/CoreEditTracker/image?custom_description=See+every+Zen+Cart+core+file+you+changed+and+carry+your+edits+to+the+next+release&description=1&font=Inter&forks=1&issues=1&language=1&name=1&owner=0&pattern=Signal&pulls=1&stargazers=1&theme=Auto)
 
-[![Version](https://badgen.net/badge/version/v1.0.2/0e8a16)](https://github.com/CcMarc/CoreEditTracker/blob/main/CHANGELOG.md) [![PHP](https://badgen.net/badge/php/8.0%2B/777BB4)](https://www.php.net/)
+[![Version](https://badgen.net/badge/version/v1.0.3/0e8a16)](https://github.com/CcMarc/CoreEditTracker/blob/main/CHANGELOG.md) [![PHP](https://badgen.net/badge/php/8.0%2B/777BB4)](https://www.php.net/)
 [![Zen Cart](https://badgen.net/badge/zen%20cart/2.1.0%2B/F6851F)](https://www.zen-cart.com/)
 [![License](https://badgen.net/badge/license/GPL-2.0/blue)](https://www.zen-cart.com/license/2_0.txt)
 [![Last Commit](https://badgen.net/github/last-commit/CcMarc/CoreEditTracker/main)](https://github.com/CcMarc/CoreEditTracker/commits/main)
@@ -45,8 +45,7 @@ It only reads. It never changes a store file.
 
 ## Requirements
 
-- Zen Cart 2.1.0 or later (developed and tested on 2.2.2, see
-  [Compatibility](#compatibility))
+- Zen Cart 2.1.0 or later (see [Compatibility](#compatibility))
 - PHP 8.0 or later with the zip extension (`ZipArchive`)
 - The official Zen Cart zip of the exact version your store runs
 
@@ -299,14 +298,15 @@ Edit Tracker > Accept companion plugins, on by default, switches this off.
 | Zen Cart | Status |
 | -------- | ------ |
 | 2.2.2 | Developed and tested, including a live install |
-| 2.1.0 to 2.2.1 | Should work. Every core API the plugin uses is present in the 2.1.0 source, and the scan, compare and export were run against the 2.1.0 and 2.2.1 releases. Not yet tested on a live store of these versions. Reports welcome |
+| 2.1.0, 2.1.1 and 2.2.3 | Tested on a test store: install, upload, scan, compare, export, moving the data folder, upgrade and uninstall |
+| 2.2.0 and 2.2.1 | Should work. The scan, compare and export were run against the 2.2.1 release |
 | Later releases | Expected to work. The tracker reads the version from your store and asks for that version's release zip |
-| 2.0.x and earlier | Not supported. The installer needs helpers added in 2.1.0 |
+| 2.0.x and earlier | Not supported. The installer says so and stops |
 
 ## Translations
 
 All page text lives in language files, in
-`zc_plugins/CoreEditTracker/v1.0.2/admin/includes/languages/english/`:
+`zc_plugins/CoreEditTracker/v1.0.3/admin/includes/languages/english/`:
 
 - `lang.core_edit_tracker.php`: the page itself and the `README.md` placed
   in the export.
@@ -314,6 +314,8 @@ All page text lives in language files, in
   and the configuration titles.
 - `extra_definitions/lang.menu.php`: the name and description shown in
   Plugin Manager.
+
+The installer's one message is in `Installer/languages/english/main.php`.
 
 To translate, copy the files to a folder for your language beside the
 `english` folder, keeping the same layout, and translate the values. The

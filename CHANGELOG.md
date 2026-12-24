@@ -3,6 +3,17 @@
 File headers (`@version` / `@updated`) record the release that last modified
 each file, not the current release, the same convention as Zen Cart core.
 
+## v1.0.3 (12-24-2026)
+
+- Uninstall also removes the plugin's entries from the admin profiles.
+- On a Zen Cart version before 2.1.0 the installer shows a message instead
+  of an error page.
+- Long file names in the Notes column wrap. They covered the Peek and
+  Compare links before.
+- Tested on Zen Cart 2.1.0, 2.1.1 and 2.2.3 as well. The manifest and the
+  README's compatibility table say so.
+- No change to scanning, compare or export.
+
 ## v1.0.2 (11-22-2026)
 
 Two more ways through the first screen, for servers where the upload does

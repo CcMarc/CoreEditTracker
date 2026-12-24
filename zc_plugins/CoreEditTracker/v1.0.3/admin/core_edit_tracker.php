@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.2
- * @updated     11-22-2026
+ * @version     1.0.3
+ * @updated     12-24-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 if (!defined('IS_ADMIN_FLAG')) {
@@ -324,7 +324,7 @@ $cetChips = static function (array $row, bool $withOwner) use ($cetEsc, $cetText
     }
     foreach ($row['mk'] ?? [] as $marker) {
         $text = !isset($marker['eq']) ? CET_MARKER : ($marker['eq'] ? CET_MARKER_EQUAL : CET_MARKER_DIFFERS);
-        $chips[] = '<span class="cet-chip">' . $cetEsc(sprintf($text, $marker['n'])) . '</span>';
+        $chips[] = '<span class="cet-chip">' . str_replace('.', '<wbr>.', $cetEsc(sprintf($text, $marker['n']))) . '</span>';
     }
     return implode(' ', $chips);
 };
@@ -500,6 +500,7 @@ $cetFolderPanel = static function (bool $wide = false) use ($cetFolder, $cetFold
         .cet-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px 140px minmax(0, 260px) 150px; align-items: center; gap: 0 12px; min-height: 40px; padding: 4px 12px; border-top: 1px solid #edf0f4; font-size: 13px; }
         .cet-row-head { min-height: 36px; border-top: 0; background: #f4f6f8; font-size: 12px; font-weight: 600; color: #3f4b5a; text-transform: uppercase; letter-spacing: .04em; }
         .cet-row-on { background: #f2f7ff; }
+        .cet-row .cet-chip { max-width: 100%; margin: 1px 0; white-space: normal; overflow-wrap: anywhere; }
         .cet-row-end { text-align: right; white-space: nowrap; }
         .cet-row-end a { font-size: 12px; font-weight: 600; text-decoration: none; margin-left: 10px; }
         .cet-lines { display: flex; align-items: center; gap: 10px; }

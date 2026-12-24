@@ -6,7 +6,7 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.3
+ * @version     1.0.4
  * @updated     12-24-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
@@ -33,10 +33,13 @@ class ScriptedInstaller extends ScriptedInstallBase
     protected function executeUninstall()
     {
         $this->defineTables();
-        if ($this->tableExists(TABLE_CORE_EDIT_TRACKER_STATE)) {
-            $folder = $this->readState('folder');
-            if ($folder !== null && isset($folder['path']) && is_string($folder['path']) && $this->loadDataFolder()) {
-                (new \Zencart\Plugins\Admin\CoreEditTracker\DataFolder($folder['path'], !empty($folder['outside'])))->removeOwnFiles();
+        if ($this->tableExists(TABLE_CORE_EDIT_TRACKER_STATE) && $this->loadDataFolder()) {
+            $folder = $this->dataFolder();
+            $id = $this->releaseId();
+            $folder->removeOwnFiles($id);
+            // After the database was copied from another store the record can miss a folder made here.
+            foreach ($folder::options(DIR_FS_CATALOG, (string)($_SERVER['DOCUMENT_ROOT'] ?? ''), DIR_FS_SQL_CACHE) as $option) {
+                (new \Zencart\Plugins\Admin\CoreEditTracker\DataFolder($option['path'], $option['outside']))->removeOwnFiles($id);
             }
         }
         zen_deregister_admin_pages(['toolsCoreEditTracker', 'configCoreEditTracker']);
@@ -105,12 +108,28 @@ class ScriptedInstaller extends ScriptedInstallBase
         if (!$this->loadDataFolder()) {
             return;
         }
-        $folder = \Zencart\Plugins\Admin\CoreEditTracker\DataFolder::choose(DIR_FS_CATALOG, (string)($_SERVER['DOCUMENT_ROOT'] ?? ''), DIR_FS_SQL_CACHE, $this->readState('folder'));
-        if ($folder->ensure()) {
-            $this->writeState('folder', $folder->toState());
-            $check = $folder->probe(DIR_FS_CATALOG, $folder::storeUrl()) + ['path' => $folder->path, 'at' => time()];
-            $this->writeState('folder_check', $check);
+        $folder = $this->dataFolder();
+        $holder = $folder->holding($this->releaseId());
+        if (!$folder->takeOver($this->releaseId())) {
+            return;
         }
+        if ($holder !== null && $holder !== $folder) {
+            global $messageStack;
+            $messageStack->add_session(sprintf(CORE_EDIT_TRACKER_INSTALL_OWN_FOLDER, $folder->path, $holder->path), 'caution');
+        }
+        $this->writeState('folder', $folder->toState(DIR_FS_CATALOG));
+        $check = $folder->probe(DIR_FS_CATALOG, $folder::storeUrl()) + ['path' => $folder->path, 'at' => time()];
+        $this->writeState('folder_check', $check);
+    }
+
+    private function dataFolder(): \Zencart\Plugins\Admin\CoreEditTracker\DataFolder
+    {
+        return \Zencart\Plugins\Admin\CoreEditTracker\DataFolder::choose(DIR_FS_CATALOG, (string)($_SERVER['DOCUMENT_ROOT'] ?? ''), DIR_FS_SQL_CACHE, $this->readState('folder'));
+    }
+
+    private function releaseId(): string
+    {
+        return (string)($this->readState('release')['id'] ?? '');
     }
 
     private function writeState(string $key, array $value): void
@@ -133,7 +152,8 @@ class ScriptedInstaller extends ScriptedInstallBase
             }
             require_once $file;
         }
-        return class_exists($class, false);
+        // False when an older version's class is already in use
+        return method_exists($class, 'takeOver');
     }
 
     private function readState(string $key): ?array

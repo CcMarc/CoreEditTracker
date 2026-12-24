@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.2
- * @updated     11-22-2026
+ * @version     1.0.4
+ * @updated     12-24-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -22,7 +22,10 @@ if (!defined('IS_ADMIN_FLAG')) {
  * By default it is a folder beside the web root, one subfolder per store, named from a hash of the
  * store's path so stores that share a web root never share a folder. When that cannot be written
  * it is a folder inside the store's cache folder, closed to the web by deny files and holding
- * unguessable file names. The owner can also pick a folder outside the web root.
+ * unguessable file names. The owner can also pick a folder outside the web root. It gets a
+ * subfolder per store as well.
+ *
+ * Folders are looked at quietly (@), because open_basedir can keep PHP out of them.
  */
 class DataFolder
 {
@@ -31,6 +34,8 @@ class DataFolder
 
     public string $path;
     public bool $outsideWebRoot;
+    /** The folder on record, when another store may use it too. This store only reads there. */
+    public ?self $shared = null;
 
     public function __construct(string $path, bool $outsideWebRoot)
     {
@@ -47,42 +52,80 @@ class DataFolder
     {
         $out = [];
         $catalog = realpath($catalogDir);
-        $docRoot = $documentRoot !== '' ? realpath($documentRoot) : false;
+        $docRoot = $documentRoot !== '' ? @realpath($documentRoot) : false;
         if ($catalog !== false && $docRoot !== false && $docRoot !== '/' && str_starts_with($catalog . '/', rtrim($docRoot, '/') . '/')) {
-            $parent = dirname($docRoot);
-            $shared = rtrim($parent, '/') . '/' . self::FOLDER_NAME . '_data';
-            $candidate = $shared . '/' . self::storeKey($catalog);
-            $writable = is_dir($candidate) ? is_writable($candidate) : (is_dir($shared) ? is_writable($shared) : is_writable($parent));
-            $out['beside'] = ['path' => $candidate . '/', 'outside' => true, 'available' => self::allowedByBasedir($candidate) && $writable];
+            $beside = rtrim(dirname($docRoot), '/') . '/' . self::FOLDER_NAME . '_data/' . self::storeKey($catalog) . '/';
+            $out['beside'] = ['path' => $beside, 'outside' => true, 'available' => self::canWrite($beside)];
         }
-        $cache = rtrim($cacheDir, '/') . '/' . self::FOLDER_NAME;
-        $out['cache'] = [
-            'path' => $cache . '/',
-            'outside' => false,
-            'available' => is_dir($cache) ? is_writable($cache) : is_writable(rtrim($cacheDir, '/')),
-        ];
+        $cache = rtrim($cacheDir, '/') . '/' . self::FOLDER_NAME . '/';
+        if (!self::isInside($cacheDir, $catalogDir) && !self::isInside((string)realpath($cacheDir), (string)$catalog)) {
+            // A cache folder outside the store can serve several stores.
+            $cache .= self::storeKey((string)$catalog) . '/';
+        }
+        $out['cache'] = ['path' => $cache, 'outside' => false, 'available' => self::canWrite($cache)];
         return $out;
     }
 
+    private static function isInside(string $path, string $root): bool
+    {
+        return str_starts_with(str_replace('\\', '/', $path) . '/', rtrim(str_replace('\\', '/', $root), '/') . '/');
+    }
+
     /**
-     * Picks the folder. $saved is the folder chosen before, kept while it exists.
+     * Picks the folder. $saved is the folder on record, kept while it exists and is this store's own.
+     * When another store may use it, a folder of this store's own is picked and the one on record is
+     * given in $shared, so the release can be copied from there.
      */
     public static function choose(string $catalogDir, string $documentRoot, string $cacheDir, ?array $saved): self
     {
-        if ($saved !== null && isset($saved['path']) && is_string($saved['path']) && is_dir($saved['path'])) {
-            return new self($saved['path'], !empty($saved['outside']));
+        $shared = null;
+        if ($saved !== null && isset($saved['path']) && is_string($saved['path']) && @is_dir($saved['path'])) {
+            $shared = new self($saved['path'], !empty($saved['outside']));
+            if (self::isOwn($saved, $catalogDir)) {
+                return $shared;
+            }
         }
-        $options = self::options($catalogDir, $documentRoot, $cacheDir);
-        if (isset($options['beside']) && $options['beside']['available']) {
-            return new self($options['beside']['path'], true);
+        $folder = null;
+        if ($shared !== null && $shared->outsideWebRoot && $shared->ownerPath() !== $shared->path) {
+            $folder = self::custom($shared->ownerPath(), $catalogDir, $documentRoot)['folder'] ?? null;
         }
-        return new self($options['cache']['path'], false);
+        if ($folder === null) {
+            $options = self::options($catalogDir, $documentRoot, $cacheDir);
+            $use = !empty($options['beside']['available']) ? $options['beside'] : $options['cache'];
+            $folder = new self($use['path'], $use['outside']);
+        }
+        $folder->shared = $shared;
+        return $folder;
+    }
+
+    /**
+     * Whether the folder on record was made for this store. A copied database brings along the folder
+     * of the store it came from. Records of v1.0.3 and earlier do not name their store. There the
+     * folder's own name tells, or its place inside the store. A folder the owner chose had no
+     * subfolder per store then, so it counts as shared.
+     */
+    private static function isOwn(array $saved, string $catalogDir): bool
+    {
+        if (isset($saved['store'])) {
+            return $saved['store'] === self::storeKey($catalogDir);
+        }
+        $catalog = (string)realpath($catalogDir);
+        $real = (string)realpath($saved['path']);
+        return basename($real) === self::storeKey($catalog) || self::isInside($saved['path'], $catalogDir) || self::isInside($real, $catalog);
+    }
+
+    /**
+     * The folder as the owner gave it, without the part the tracker adds.
+     */
+    public function ownerPath(): string
+    {
+        return (string)preg_replace('~/' . self::FOLDER_NAME . '(/store-[0-9a-f]{16})?/$~', '/', $this->path);
     }
 
     /**
      * A folder the owner names. It must exist, be writable and sit outside the web root. The tracker
-     * keeps its files in its own subfolder there. Returns ['folder' => self] or ['reason' => string]:
-     * not_absolute, not_a_folder, not_writable, inside_web_root.
+     * keeps its files in its own subfolder there, one per store. Returns ['folder' => self] or
+     * ['reason' => string]: not_absolute, not_a_folder, not_writable, inside_web_root.
      */
     public static function custom(string $path, string $catalogDir, string $documentRoot): array
     {
@@ -91,22 +134,19 @@ class DataFolder
             || ($path[0] !== '/' && preg_match('~^[A-Za-z]:[\\\\/]~', $path) !== 1)) {
             return ['reason' => 'not_absolute'];
         }
-        $real = realpath($path);
+        $real = @realpath($path);
         if ($real === false || !is_dir($real)) {
             return ['reason' => 'not_a_folder'];
         }
         $real = rtrim(str_replace('\\', '/', $real), '/');
-        foreach ([realpath($catalogDir), $documentRoot !== '' ? realpath($documentRoot) : false] as $root) {
+        foreach ([realpath($catalogDir), $documentRoot !== '' ? @realpath($documentRoot) : false] as $root) {
             if ($root !== false && str_starts_with($real . '/', rtrim(str_replace('\\', '/', $root), '/') . '/')) {
                 return ['reason' => 'inside_web_root'];
             }
         }
-        $target = basename($real) === self::FOLDER_NAME ? $real : $real . '/' . self::FOLDER_NAME;
-        $writable = is_dir($target) ? is_writable($target) : is_writable($real);
-        if (!$writable || !self::allowedByBasedir($target)) {
-            return ['reason' => 'not_writable'];
-        }
-        return ['folder' => new self($target, true)];
+        $given = new self($real, true);
+        $target = $given->ownerPath() . self::FOLDER_NAME . '/' . self::storeKey((string)realpath($catalogDir));
+        return self::canWrite($target) ? ['folder' => new self($target, true)] : ['reason' => 'not_writable'];
     }
 
     /**
@@ -119,10 +159,7 @@ class DataFolder
             || ($path[0] !== '/' && preg_match('~^[A-Za-z]:[\\\\/]~', $path) !== 1)) {
             return ['reason' => 'not_absolute'];
         }
-        if (!self::allowedByBasedir(str_replace('\\', '/', $path))) {
-            return ['reason' => 'not_found'];
-        }
-        $real = realpath($path);
+        $real = @realpath($path);
         if ($real === false || !is_file($real) || !is_readable($real) || preg_match('~\.zip$~i', $real) !== 1) {
             return ['reason' => 'not_found'];
         }
@@ -137,19 +174,19 @@ class DataFolder
         return 'store-' . substr(hash('sha256', rtrim($catalogRealPath, '/') . '/'), 0, 16);
     }
 
-    private static function allowedByBasedir(string $path): bool
+    /**
+     * Whether the folder can be written, or made in the nearest folder above it that exists.
+     */
+    private static function canWrite(string $path): bool
     {
-        $basedir = (string)ini_get('open_basedir');
-        if ($basedir === '') {
-            return true;
-        }
-        foreach (explode(PATH_SEPARATOR, $basedir) as $allowed) {
-            $allowed = rtrim($allowed, '/');
-            if ($allowed !== '' && str_starts_with($path . '/', $allowed . '/')) {
-                return true;
+        while (!@is_dir($path)) {
+            $above = dirname($path);
+            if ($above === $path) {
+                return false;
             }
+            $path = $above;
         }
-        return false;
+        return is_writable($path);
     }
 
     /**
@@ -236,9 +273,12 @@ class DataFolder
         return ['result' => 'untested', 'detail' => 'answered_' . $code];
     }
 
-    public function toState(): array
+    /**
+     * The record of this folder, with the store it was made for.
+     */
+    public function toState(string $catalogDir): array
     {
-        return ['path' => $this->path, 'outside' => $this->outsideWebRoot];
+        return ['path' => $this->path, 'outside' => $this->outsideWebRoot, 'store' => self::storeKey($catalogDir)];
     }
 
     /**
@@ -248,7 +288,7 @@ class DataFolder
     {
         if (!is_dir($this->path)) {
             $parent = dirname(rtrim($this->path, '/'));
-            if ($this->outsideWebRoot && !is_dir($parent)) {
+            if (!is_dir($parent) && str_starts_with(basename($parent), self::FOLDER_NAME)) {
                 $grand = dirname($parent);
                 if (!is_dir($grand) || !is_writable($grand) || !mkdir($parent, 0775)) {
                     return false;
@@ -293,6 +333,9 @@ class DataFolder
             $ok = copy($source, $target);
         }
         if (!$ok) {
+            if (is_file($target)) {
+                unlink($target);
+            }
             return null;
         }
         chmod($target, 0640);
@@ -336,10 +379,23 @@ class DataFolder
     }
 
     /**
-     * Copies a release's zip and manifest into another folder, then removes them here.
-     * Nothing is removed unless both copies arrived whole.
+     * The folder that has a release: this one, or the shared one on record. Null when neither has it.
      */
-    public function moveRelease(string $id, self $target): bool
+    public function holding(string $id): ?self
+    {
+        foreach ([$this, $this->shared] as $folder) {
+            if ($folder !== null && is_file($folder->zipFile($id))) {
+                return $folder;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Copies a release's zip and manifest into another folder. Nothing is left there unless both
+     * copies arrived whole.
+     */
+    public function copyRelease(string $id, self $target): bool
     {
         $pairs = [[$this->zipFile($id), $target->zipFile($id)], [$this->manifestFile($id), $target->manifestFile($id)]];
         $copied = [];
@@ -355,9 +411,23 @@ class DataFolder
             chmod($to, 0640);
             $copied[] = $to;
         }
-        foreach ($pairs as [$from]) {
-            unlink($from);
+        return true;
+    }
+
+    /**
+     * Makes this folder and copies the release here when the folder on record may be another store's.
+     * The files there are left alone.
+     */
+    public function takeOver(string $id): bool
+    {
+        if (!$this->ensure()) {
+            return false;
         }
+        $holder = $id === '' ? null : $this->holding($id);
+        if ($holder !== null && $holder !== $this && !$holder->copyRelease($id, $this)) {
+            return false;
+        }
+        $this->shared = null;
         return true;
     }
 
@@ -402,31 +472,29 @@ class DataFolder
     }
 
     /**
-     * Removes what the tracker made here, then the folder when nothing else is left.
+     * Removes the release this store has on record, then the folders the tracker made when nothing
+     * else is left in them. Other releases in here can be another store's.
      */
-    public function removeOwnFiles(): void
+    public function removeOwnFiles(string $id): void
     {
-        if (!is_dir($this->path)) {
+        if (!@is_dir($this->path)) {
             return;
         }
-        foreach ((array)scandir($this->path) as $name) {
-            if (is_string($name) && preg_match('~^' . self::OWN_PREFIX . '[0-9a-f]{32}\.(zip|json)$~', $name) === 1) {
-                unlink($this->path . $name);
+        $this->remove($id);
+        $folder = rtrim($this->path, '/');
+        while (preg_match('~^(' . self::FOLDER_NAME . '(_data)?|store-[0-9a-f]{16})$~', basename($folder)) === 1 && is_dir($folder)) {
+            if (array_diff((array)scandir($folder), ['.', '..', '.htaccess', 'index.html']) !== []) {
+                return;
             }
-        }
-        $left = array_diff((array)scandir($this->path), ['.', '..', '.htaccess', 'index.html']);
-        if ($left === []) {
             foreach (['.htaccess', 'index.html'] as $name) {
-                if (is_file($this->path . $name)) {
-                    unlink($this->path . $name);
+                if (is_file($folder . '/' . $name)) {
+                    unlink($folder . '/' . $name);
                 }
             }
-            rmdir($this->path);
-            // The shared folder beside the web root is removed once no store uses it.
-            $parent = dirname(rtrim($this->path, '/'));
-            if ($this->outsideWebRoot && basename($parent) === self::FOLDER_NAME . '_data' && array_diff((array)scandir($parent), ['.', '..']) === []) {
-                rmdir($parent);
+            if (!@rmdir($folder)) {
+                return;
             }
+            $folder = dirname($folder);
         }
     }
 

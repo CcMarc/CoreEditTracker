@@ -2,7 +2,7 @@
 
 ![CoreEditTracker](https://socialify.git.ci/CcMarc/CoreEditTracker/image?custom_description=See+every+Zen+Cart+core+file+you+changed+and+carry+your+edits+to+the+next+release&description=1&font=Inter&forks=1&issues=1&language=1&name=1&owner=0&pattern=Signal&pulls=1&stargazers=1&theme=Auto)
 
-[![Version](https://badgen.net/badge/version/v1.0.3/0e8a16)](https://github.com/CcMarc/CoreEditTracker/blob/main/CHANGELOG.md) [![PHP](https://badgen.net/badge/php/8.0%2B/777BB4)](https://www.php.net/)
+[![Version](https://badgen.net/badge/version/v1.0.4/0e8a16)](https://github.com/CcMarc/CoreEditTracker/blob/main/CHANGELOG.md) [![PHP](https://badgen.net/badge/php/8.0%2B/777BB4)](https://www.php.net/)
 [![Zen Cart](https://badgen.net/badge/zen%20cart/2.1.0%2B/F6851F)](https://www.zen-cart.com/)
 [![License](https://badgen.net/badge/license/GPL-2.0/blue)](https://www.zen-cart.com/license/2_0.txt)
 [![Last Commit](https://badgen.net/github/last-commit/CcMarc/CoreEditTracker/main)](https://github.com/CcMarc/CoreEditTracker/commits/main)
@@ -67,6 +67,11 @@ registers the admin page. It writes no store file.
 Upload the new version folder beside the installed one and use **Upgrade**
 in Plugin Manager. The release zip, your scans and the data folder are kept.
 
+When you come from v1.0.3 or earlier and had picked a data folder yourself,
+the upgrade makes a subfolder for this store in it and copies the release zip
+there. The old copy stays, because another store may use it, and a message
+says where it is. If you have one store, you can delete it.
+
 ## First run
 
 The tracker needs the official zip of the Zen Cart version your store
@@ -78,7 +83,8 @@ runs, for example `zencart-2.2.2.zip`. Download it from
   path, for example `/home/you/zencart-2.2.2.zip`. The tracker checks it
   like an upload and keeps its own copy. Your file stays where it is.
 - **Place it in the data folder** by FTP or your file manager and reload
-  the page. The page shows the folder's exact path.
+  the page. The page shows the folder's exact path. The tracker keeps its own
+  copy and then removes the file you placed.
 
 The Zen Cart zip is about 10 MB. When your server's upload limit is smaller
 than that, or uploads are turned off, the page says so and puts the path
@@ -86,7 +92,8 @@ option first.
 
 The zip is checked before it is kept. It must be a Zen Cart release of the
 same version as your store, with no entry that is a symbolic link or that
-points outside the zip. A zip that fails is refused with the reason.
+points outside the zip, and no larger than 256 MB when unpacked. A zip that
+fails is refused with the reason.
 
 The zip is kept whole, under a name nobody can guess. It is never
 unpacked, because a release holds PHP files that could be run from the
@@ -107,7 +114,13 @@ button, under Data folder. The zip moves with it.
   closed by a deny file. The tracker tests it by requesting a small test
   file through your store's own address and shows the result on the page.
 - **A folder you choose.** It must exist, sit outside the web root and be
-  writable by the web server. The tracker makes its own subfolder there.
+  writable by the web server. The tracker makes its own subfolder there, one
+  for each store, so several stores can use the same folder.
+
+A copy of your store on the same server, such as a staging copy, brings the
+live store's database along. The tracker notices that the data folder in it
+belongs to another store. On the first scan the copy gets a data folder and a
+copy of the release zip of its own, and the live store's files are left alone.
 
 If the page says the cache folder could not be tested, check it by hand.
 Place a text file in the folder and try to open it in a browser. You
@@ -306,7 +319,7 @@ Edit Tracker > Accept companion plugins, on by default, switches this off.
 ## Translations
 
 All page text lives in language files, in
-`zc_plugins/CoreEditTracker/v1.0.3/admin/includes/languages/english/`:
+`zc_plugins/CoreEditTracker/v1.0.4/admin/includes/languages/english/`:
 
 - `lang.core_edit_tracker.php`: the page itself and the `README.md` placed
   in the export.
@@ -330,7 +343,8 @@ ship with the plugin, credited here and in the files themselves.
 Plugin Manager > Un-Install removes the admin page, the setting, both
 tables and the release zip the tracker stored for this store. Any other
 file you placed in the data folder is kept, and so is the folder when it
-is not empty. No store file is touched.
+is not empty. Another store's release zip is never removed. No store file is
+touched.
 
 ## Support
 

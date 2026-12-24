@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.0
- * @updated     11-21-2026
+ * @version     1.0.4
+ * @updated     12-24-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -21,34 +21,51 @@ if (!defined('IS_ADMIN_FLAG')) {
  *
  * Rules:
  *  1. db_credential: a define of DB_SERVER_USERNAME, DB_SERVER_PASSWORD or DB_DATABASE with any value.
- *  2. name_value: a define, an assignment or an array key whose name holds password, passwd, pwd,
- *     secret, token, api key (apikey, api_key, api-key), private key or auth key, with a quoted
- *     value of 6 characters or more that has no spaces and holds a digit or a symbol, or a value of
- *     12 letters or more.
- *  3. private_key_block: a "BEGIN ... PRIVATE KEY" line.
- *  4. random_string: a run of 32 or more letters, digits and + = _ - that mixes upper case, lower
+ *  2. name_value: a define, a constant, an assignment or an array key whose name holds password,
+ *     passwd, pwd, secret, token, api key (apikey, api_key, api-key), private key or auth key, or
+ *     ends in the word pass or pw (db_pass, dbPass, smtp-pw), with a quoted value of 6 characters or
+ *     more that has no spaces and holds a digit or a symbol, or a value of 12 letters or more.
+ *  3. name_phrase: the same for a value with spaces that holds a digit, when the name ends in the
+ *     word and is not in capitals. Zen Cart's language texts have names in capitals.
+ *  4. login_call: a quoted password given straight to a function that logs in, such as
+ *     mysqli_connect(), new PDO() or ftp_login().
+ *  5. private_key_block: a "BEGIN ... PRIVATE KEY" line.
+ *  6. random_string: a run of 32 or more letters, digits and + = _ - that mixes upper case, lower
  *     case and digits and looks random (at least 4.3 bits of entropy per character). Subresource
  *     integrity hashes (sha256-, sha384-, sha512- values) are left out.
- *  5. hex_string: a run of 32 or more hexadecimal characters holding letters and digits, unless
+ *  7. hex_string: a run of 32 or more hexadecimal characters holding letters and digits, unless
  *     a word such as sha, md5, hash, checksum or commit stands just before it.
  * Whole lines are screened. A file whose changed lines are larger than the screen reads in one go
  * is flagged as it is, so nothing passes unread.
  */
 class SecretScreen
 {
-    private const SECRET_WORD = '[A-Za-z0-9_\-]*(?:password|passwd|pwd|secret|token|api[_\- ]?key|private[_\- ]?key|auth[_\- ]?key)[A-Za-z0-9_\-]*';
+    private const SECRET_WORD = '(?i:password|passwd|pwd|secret|token|api[_\- ]?key|private[_\- ]?key|auth[_\- ]?key)';
+    // Short words count only as the last word of a name, so $bypass and $compass are left out.
+    private const SHORT_WORD = '(?:(?:[A-Za-z0-9_\-]*[_\-])?(?:pass|PASS|Pass|pw|PW|Pw)|[A-Za-z0-9_\-]*[a-z0-9](?:Pass|Pw|PW)|(?i:db|sql|mysql|user|root|admin|smtp|ftp|mail|my)(?:pass|PASS|pw|PW))[0-9]*';
 
     public static function rules(): array
     {
-        $word = self::SECRET_WORD;
+        $name = '(?:[A-Za-z0-9_\-]*' . self::SECRET_WORD . '[A-Za-z0-9_\-]*|' . self::SHORT_WORD . ')';
+        $last = '(?=[A-Za-z0-9_\-]*[a-z])(?:[A-Za-z0-9_\-]*' . self::SECRET_WORD . '|' . self::SHORT_WORD . ')';
+        $argument = '(?:\'[^\']*\'|"[^"]*"|[^,\'"()]+(?:\([^()]*\))?)\s*,\s*';
+        $quoted = '([\'"])(?<v>(?:(?!\1).)+)\1';
+        // Where a name can stand before its value: define('x', $x = or ->x = or const x =, 'x' => or 'x': or ['x'] =
+        $places = static fn(string $name, string $value): array => [
+            "~define\(\s*['\"]{$name}['\"]\s*,\s*(['\"])(?<v>{$value})\\1~",
+            "~(?:\\$|->|::|\bconst\s+(?:string\s+)?){$name}\s*(?:\[[^\]]*\])?\s*=\s*(['\"])(?<v>{$value})\\1~",
+            "~(['\"]){$name}\\1\s*(?:=>|:|\]\s*=)\s*(['\"])(?<v>{$value})\\2~",
+        ];
         return [
             'db_credential' => [
                 "~define\(\s*['\"](?:DB_SERVER_USERNAME|DB_SERVER_PASSWORD|DB_DATABASE)['\"]\s*,\s*(['\"])(?<v>[^'\"]+)\\1~",
             ],
-            'name_value' => [
-                "~define\(\s*['\"]{$word}['\"]\s*,\s*(['\"])(?<v>[^'\"\s]{6,})\\1~i",
-                "~\\$[A-Za-z0-9_]*(?:password|passwd|pwd|secret|token|api_?key|private_?key|auth_?key)[A-Za-z0-9_]*\s*(?:\[[^\]]*\])?\s*=\s*(['\"])(?<v>[^'\"\s]{6,})\\1~i",
-                "~(['\"]){$word}\\1\s*(?:=>|:)\s*(['\"])(?<v>[^'\"\s]{6,})\\2~i",
+            'name_value' => $places($name, '[^\'"\s]{6,}'),
+            'name_phrase' => $places($last, '(?=[^\'"]*[0-9])[^\'"\s<>][^\'"<>]*\s[^\'"<>]*[^\'"\s<>]'),
+            'login_call' => [
+                "~\b(?:mysqli?_p?connect|ftp_login|imap_open|ldap_bind|ssh2_auth_password|new\s+\\\\?(?:mysqli|PDO))\s*\(\s*(?:{$argument}){2}{$quoted}~i",
+                "~->\s*(?:real_)?connect\s*\(\s*(?:{$argument}){2}{$quoted}~i",
+                "~\bmysqli_real_connect\s*\(\s*(?:{$argument}){3}{$quoted}~i",
             ],
             'private_key_block' => ['~-----BEGIN [A-Z ]*PRIVATE KEY-----~'],
             'random_string' => ['~(?<v>[A-Za-z0-9+=_\-]{32,})~'],

@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.0
- * @updated     11-21-2026
+ * @version     1.0.4
+ * @updated     12-24-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -32,6 +32,8 @@ class Tracker
     public string $storeUrl = '';
     public bool $acceptCompanions = true;
     public array $pluginVersions = [];
+    /** Set when the release was copied from a folder that another store may use. */
+    public string $copiedFrom = '';
 
     public function __construct(Storage $storage, StoreLayout $layout, array $pluginDirs, string $major, string $minor, DataFolder $folder)
     {
@@ -74,16 +76,17 @@ class Tracker
     private function savedRelease(): ?array
     {
         $release = $this->storage->getState('release');
-        if ($release === null || !isset($release['id']) || !is_file($this->folder->zipFile((string)$release['id']))) {
+        if ($release === null || !isset($release['id']) || $this->folder->holding((string)$release['id']) === null) {
             return null;
         }
         return $release;
     }
 
     /**
-     * Checks a zip and keeps it as the release. Nothing is kept when the check fails.
+     * Checks a zip and keeps it as the release. Nothing is kept when the check fails. A zip the owner
+     * placed in the data folder ($placed) is removed there once the tracker has its own copy.
      */
-    public function useZip(string $file, bool $uploaded, string $name): array
+    public function useZip(string $file, bool $uploaded, string $name, bool $placed = false): array
     {
         $check = ReleaseZip::inspect($file, $this->major, $this->minor);
         if (!$check['ok']) {
@@ -97,14 +100,15 @@ class Tracker
             $this->folder->remove($id);
             return ['ok' => false, 'reason' => 'cannot_store', 'detail' => ''];
         }
-        if (!$uploaded) {
+        if ($placed) {
             $this->folder->removePlaced($file);
         }
         $old = $this->storage->getState('release');
         if ($old !== null && isset($old['id']) && $old['id'] !== $id) {
             $this->folder->remove((string)$old['id']);
         }
-        $this->storage->setState('folder', $this->folder->toState());
+        $this->folder->shared = null;
+        $this->storage->setState('folder', $this->folder->toState($this->layout->catalog));
         $this->testFolder(true);
         $this->storage->setState('release', [
             'id' => $id,
@@ -148,21 +152,39 @@ class Tracker
      */
     public function moveFolder(DataFolder $target): bool
     {
-        if ($target->path === $this->folder->path) {
+        $release = $this->storage->getState('release');
+        $id = (string)($release['id'] ?? '');
+        $old = $this->folder;
+        if ($target->path === $old->path) {
+            return $this->ownFolder($id);
+        }
+        $holder = $old->holding($id);
+        $target->shared = $holder;
+        if (!$target->takeOver($id)) {
+            return false;
+        }
+        $this->copiedFrom = ($holder === null || $holder === $old) ? '' : $holder->path;
+        $old->removeOwnFiles($id);
+        $this->folder = $target;
+        $this->storage->setState('folder', $target->toState($this->layout->catalog));
+        $this->testFolder(true);
+        return true;
+    }
+
+    /**
+     * Gives this store its own copy of the release when the folder on record may be another store's.
+     */
+    private function ownFolder(string $id): bool
+    {
+        if ($this->folder->shared === null) {
             return true;
         }
-        if (!$target->ensure()) {
+        $holder = $this->folder->holding($id);
+        if (!$this->folder->takeOver($id)) {
             return false;
         }
-        $release = $this->storage->getState('release');
-        $id = ($release !== null && isset($release['id'])) ? (string)$release['id'] : null;
-        if ($id !== null && is_file($this->folder->zipFile($id)) && !$this->folder->moveRelease($id, $target)) {
-            return false;
-        }
-        $this->folder->removeOwnFiles();
-        $this->folder = $target;
-        $this->storage->setState('folder', $target->toState());
-        $this->testFolder(true);
+        $this->copiedFrom = ($holder === null || $holder === $this->folder) ? '' : $holder->path;
+        $this->storage->setState('folder', $this->folder->toState($this->layout->catalog));
         return true;
     }
 
@@ -189,7 +211,14 @@ class Tracker
     public function releaseZip(): ?ReleaseZip
     {
         $release = $this->release();
-        return $release === null ? null : new ReleaseZip($this->folder->zipFile((string)$release['id']), (string)$release['top']);
+        $holder = $release === null ? null : $this->folder->holding((string)$release['id']);
+        return $holder === null ? null : new ReleaseZip($holder->zipFile((string)$release['id']), (string)$release['top']);
+    }
+
+    private function manifest(array $release): ?array
+    {
+        $holder = $this->folder->holding((string)$release['id']);
+        return $holder === null ? null : $holder->readManifest((string)$release['id']);
     }
 
     /**
@@ -210,7 +239,8 @@ class Tracker
         if ($release === null) {
             return null;
         }
-        $manifest = $this->folder->readManifest((string)$release['id']);
+        $this->ownFolder((string)$release['id']);
+        $manifest = $this->manifest($release);
         if ($manifest === null) {
             return null;
         }
@@ -241,7 +271,7 @@ class Tracker
         $scan = $this->scan(true, true);
         $zip = $this->releaseZip();
         $release = $this->release();
-        $manifest = $release === null ? null : $this->folder->readManifest((string)$release['id']);
+        $manifest = $release === null ? null : $this->manifest($release);
         if ($scan === null || $zip === null || $manifest === null) {
             return null;
         }

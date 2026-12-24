@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.2
- * @updated     11-22-2026
+ * @version     1.0.4
+ * @updated     12-24-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -23,6 +23,8 @@ class ReleaseZip
 {
     public const MAX_ZIP_BYTES = 64 * 1024 * 1024;
     public const MAX_ENTRY_BYTES = 16 * 1024 * 1024;
+    // All files of a Zen Cart 2.x release together are 20 to 30 MB.
+    public const MAX_TOTAL_BYTES = 256 * 1024 * 1024;
     public const MAX_ENTRIES = 20000;
     // Zen Cart 2.x release zips are 9 to 10 MB. An upload limit below this is treated as too small.
     public const EXPECTED_ZIP_BYTES = 12 * 1024 * 1024;
@@ -72,6 +74,7 @@ class ReleaseZip
 
         $top = null;
         $names = [];
+        $total = 0;
         for ($i = 0; $i < $count; $i++) {
             $stat = $zip->statIndex($i, \ZipArchive::FL_UNCHANGED);
             if ($stat === false) {
@@ -83,6 +86,11 @@ class ReleaseZip
             if ($check !== '') {
                 $zip->close();
                 return self::refuse($check, $name);
+            }
+            $total += (int)$stat['size'];
+            if ($total > self::MAX_TOTAL_BYTES) {
+                $zip->close();
+                return self::refuse('total_too_large');
             }
             $first = explode('/', $name, 2)[0];
             if ($top === null) {
@@ -129,7 +137,9 @@ class ReleaseZip
             return self::refuse('wrong_version', $major . '.' . $minor);
         }
 
+        // Counted again while reading, since the sizes above are only what the zip says.
         $files = [];
+        $total = 0;
         $notExpected = 0;
         foreach ($names as $name => $index) {
             $path = substr($name, strlen($prefix));
@@ -137,6 +147,11 @@ class ReleaseZip
             if ($hash === null) {
                 $zip->close();
                 return self::refuse('entry_too_large', $path);
+            }
+            $total += $hash[0];
+            if ($total > self::MAX_TOTAL_BYTES) {
+                $zip->close();
+                return self::refuse('total_too_large');
             }
             $files[$path] = $hash;
             if (PathRules::isNotExpected($path)) {
@@ -230,9 +245,18 @@ class ReleaseZip
         return '';
     }
 
+    /**
+     * One entry as a stream, or false. By its name, because getStreamIndex() came with PHP 8.2. The
+     * name is unique: a zip that holds one twice is refused.
+     */
+    private static function stream(\ZipArchive $zip, int $index)
+    {
+        return $zip->getStream((string)$zip->getNameIndex($index));
+    }
+
     private static function readIndex(\ZipArchive $zip, int $index, int $maxBytes): ?string
     {
-        $stream = $zip->getStreamIndex($index, \ZipArchive::FL_UNCHANGED);
+        $stream = self::stream($zip, $index);
         if ($stream === false) {
             return null;
         }
@@ -254,7 +278,7 @@ class ReleaseZip
 
     private static function hashIndex(\ZipArchive $zip, int $index): ?array
     {
-        $stream = $zip->getStreamIndex($index, \ZipArchive::FL_UNCHANGED);
+        $stream = self::stream($zip, $index);
         if ($stream === false) {
             return null;
         }

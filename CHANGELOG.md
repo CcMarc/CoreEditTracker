@@ -3,6 +3,39 @@
 File headers (`@version` / `@updated`) record the release that last modified
 each file, not the current release, the same convention as Zen Cart core.
 
+## v1.0.4 (12-24-2026)
+
+Release zip
+
+- Bug fix: a release zip can be added on PHP 8.0 and 8.1. Before, the page
+  stopped with an error.
+- A zip given by its path stays where it is, also when that is inside the data
+  folder.
+- A zip that would be larger than 256 MB when unpacked is refused.
+
+Data folder
+
+- Bug fix: stores that use the same data folder of your choice no longer
+  delete each other's release zip. Each store has its own subfolder there, and
+  only the zip of this store is removed.
+- Bug fix: a staging copy made from the live store's database no longer
+  removes the live store's zip. It gets its own data folder and its own copy.
+- Bug fix: no PHP warnings on servers that limit PHP to the web root with
+  `open_basedir`.
+- Coming from an earlier version with a folder of your choice, the release zip
+  is copied into the new subfolder. The old copy stays, and a message says
+  where it is.
+
+Compare and export
+
+- Bug fix: the "equal lines" links in Compare show the whole file. They led
+  back to the list.
+- The screen for passwords and keys also finds names such as `$db_pass`,
+  `$pass`, `$pw` and `smtp_pass`, values with spaces, and a password given
+  straight to a function such as `mysqli_connect()`.
+
+Tested on PHP 8.0 to 8.5.
+
 ## v1.0.3 (12-24-2026)
 
 - Uninstall also removes the plugin's entries from the admin profiles.

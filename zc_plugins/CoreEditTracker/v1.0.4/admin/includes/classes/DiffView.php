@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.0
- * @updated     11-21-2026
+ * @version     1.0.4
+ * @updated     12-24-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -33,7 +33,7 @@ class DiffView
      * Options: context (lines kept around a change, below zero keeps the whole file), mask (replace
      * values the secret screen finds on changed lines), inline (one column instead of two), result
      * (a LineDiff result to reuse), skip_text (sprintf text for a run of equal lines), skip_url (where
-     * a run of equal lines links to), limit (stop after this many rows).
+     * a run of equal lines links to, as zen_href_link() returns it), limit (stop after this many rows).
      * Returns ['html' => string, 'hunks' => int, 'marks' => [[top %, height %, type]], 'truncated' => bool].
      */
     public static function render(array $left, array $right, array $options = []): array
@@ -60,7 +60,7 @@ class DiffView
                 $inHunk = false;
                 $text = self::esc(sprintf((string)($options['skip_text'] ?? '%s'), $row['count']));
                 $html .= '<div class="cet-skip">' . (isset($options['skip_url'])
-                    ? '<a href="' . self::esc((string)$options['skip_url']) . '">' . $text . '</a>'
+                    ? '<a href="' . htmlspecialchars((string)$options['skip_url'], ENT_QUOTES, 'UTF-8', false) . '">' . $text . '</a>'
                     : $text) . '</div>';
                 continue;
             }

@@ -6,7 +6,7 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.3
+ * @version     1.0.4
  * @updated     12-24-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
@@ -142,7 +142,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $messageStack->add_session(CET_MSG_BAD_REQUEST, 'error');
                 break;
             }
-            $cetResult = $cetTracker->useZip($cetPlaced, false, $cetName);
+            $cetResult = $cetTracker->useZip($cetPlaced, false, $cetName, true);
             if ($cetResult['ok']) {
                 $messageStack->add_session(sprintf(CET_MSG_RELEASE_OK, $cetEsc($cetResult['version']), (int)$cetResult['files']), 'success');
                 $cetReturn = '';
@@ -236,6 +236,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         default:
             $messageStack->add_session(CET_MSG_BAD_REQUEST, 'error');
+    }
+    if ($cetTracker->copiedFrom !== '') {
+        $messageStack->add_session(sprintf(CET_MSG_OWN_FOLDER, $cetEsc($cetTracker->folder->path), $cetEsc($cetTracker->copiedFrom)), 'caution');
     }
     zen_redirect($cetUrl($cetReturn));
 }
@@ -419,7 +422,7 @@ $cetFolderPanel = static function (bool $wide = false) use ($cetFolder, $cetFold
                         <input type="radio" name="folder_choice" value="custom" id="cet-folder-custom"<?= $current === 'custom' ? ' checked' : '' ?>>
                         <span>
                             <label for="cet-folder-custom"><b><?= $cetEsc(CET_FOLDER_CUSTOM) ?></b></label>
-                            <input type="text" name="folder_path" class="cet-input cet-mono" aria-label="<?= $cetEsc(CET_FOLDER_CUSTOM_LABEL) ?>" value="<?= $current === 'custom' ? $cetEsc(dirname(rtrim($cetFolder->path, '/')) . '/') : '' ?>" placeholder="/path/outside/the/web/root/">
+                            <input type="text" name="folder_path" class="cet-input cet-mono" aria-label="<?= $cetEsc(CET_FOLDER_CUSTOM_LABEL) ?>" value="<?= $current === 'custom' ? $cetEsc($cetFolder->ownerPath()) : '' ?>" placeholder="/path/outside/the/web/root/">
                             <label for="cet-folder-custom" class="cet-small cet-muted"><?= $cetEsc(CET_FOLDER_CUSTOM_TEXT) ?></label>
                         </span>
                     </div>

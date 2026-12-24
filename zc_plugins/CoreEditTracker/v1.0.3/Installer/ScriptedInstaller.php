@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.0
- * @updated     11-21-2026
+ * @version     1.0.3
+ * @updated     12-24-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 if (!defined('IS_ADMIN_FLAG')) {
@@ -25,7 +25,7 @@ class ScriptedInstaller extends ScriptedInstallBase
         return $this->installOrUpgrade();
     }
 
-    protected function executeUpgrade($oldVersion)
+    protected function executeUpgrade($oldVersion = null)
     {
         return $this->installOrUpgrade();
     }
@@ -40,6 +40,7 @@ class ScriptedInstaller extends ScriptedInstallBase
             }
         }
         zen_deregister_admin_pages(['toolsCoreEditTracker', 'configCoreEditTracker']);
+        $this->executeInstallerSql("DELETE FROM " . TABLE_ADMIN_PAGES_TO_PROFILES . " WHERE page_key IN ('toolsCoreEditTracker', 'configCoreEditTracker')");
         $this->deleteConfigurationKeys(['CORE_EDIT_TRACKER_ACCEPT_COMPANIONS']);
         if ($this->getConfigurationGroupDetails(self::CONFIG_GROUP, true) !== false) {
             $this->deleteConfigurationGroup(self::CONFIG_GROUP);
@@ -51,6 +52,13 @@ class ScriptedInstaller extends ScriptedInstallBase
 
     private function installOrUpgrade(): bool
     {
+        // The installer helpers used below exist from Zen Cart 2.1.0 on
+        $version = PROJECT_VERSION_MAJOR . '.' . preg_replace('/[^0-9.].*$/', '', (string)PROJECT_VERSION_MINOR);
+        if (version_compare($version, '2.1.0', '<')) {
+            $this->errorContainer->addError(0, CORE_EDIT_TRACKER_INSTALL_ZC_VERSION, true);
+            return false;
+        }
+
         $this->defineTables();
         $ok = $this->executeInstallerSql(
             "CREATE TABLE IF NOT EXISTS " . TABLE_CORE_EDIT_TRACKER_STATE . " (

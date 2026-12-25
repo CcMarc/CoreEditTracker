@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.4
- * @updated     12-24-2026
+ * @version     1.0.5
+ * @updated     12-25-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 if (!defined('IS_ADMIN_FLAG')) {
@@ -108,14 +108,16 @@ class ScriptedInstaller extends ScriptedInstallBase
         if (!$this->loadDataFolder()) {
             return;
         }
+        global $messageStack;
         $folder = $this->dataFolder();
         $holder = $folder->holding($this->releaseId());
-        if (!$folder->takeOver($this->releaseId())) {
-            return;
-        }
+        $taken = $folder->takeOver($this->releaseId());
         if ($holder !== null && $holder !== $folder) {
-            global $messageStack;
-            $messageStack->add_session(sprintf(CORE_EDIT_TRACKER_INSTALL_OWN_FOLDER, $folder->path, $holder->path), 'caution');
+            $message = $taken ? CORE_EDIT_TRACKER_INSTALL_OWN_FOLDER : CORE_EDIT_TRACKER_INSTALL_NOT_COPIED;
+            $messageStack->add_session(sprintf($message, $folder->path, $holder->path), 'caution');
+        }
+        if (!$taken) {
+            return;
         }
         $this->writeState('folder', $folder->toState(DIR_FS_CATALOG));
         $check = $folder->probe(DIR_FS_CATALOG, $folder::storeUrl()) + ['path' => $folder->path, 'at' => time()];
@@ -124,7 +126,7 @@ class ScriptedInstaller extends ScriptedInstallBase
 
     private function dataFolder(): \Zencart\Plugins\Admin\CoreEditTracker\DataFolder
     {
-        return \Zencart\Plugins\Admin\CoreEditTracker\DataFolder::choose(DIR_FS_CATALOG, (string)($_SERVER['DOCUMENT_ROOT'] ?? ''), DIR_FS_SQL_CACHE, $this->readState('folder'));
+        return \Zencart\Plugins\Admin\CoreEditTracker\DataFolder::choose(DIR_FS_CATALOG, (string)($_SERVER['DOCUMENT_ROOT'] ?? ''), DIR_FS_SQL_CACHE, $this->readState('folder'), $this->releaseId());
     }
 
     private function releaseId(): string
@@ -145,15 +147,15 @@ class ScriptedInstaller extends ScriptedInstallBase
     private function loadDataFolder(): bool
     {
         $class = 'Zencart\Plugins\Admin\CoreEditTracker\DataFolder';
+        $file = dirname(__DIR__) . '/admin/includes/classes/DataFolder.php';
+        if (!is_file($file)) {
+            return false;
+        }
         if (!class_exists($class, false)) {
-            $file = dirname(__DIR__) . '/admin/includes/classes/DataFolder.php';
-            if (!is_file($file)) {
-                return false;
-            }
             require_once $file;
         }
-        // False when an older version's class is already in use
-        return method_exists($class, 'takeOver');
+        // False when another version's class is already in use
+        return realpath((string)(new \ReflectionClass($class))->getFileName()) === realpath($file);
     }
 
     private function readState(string $key): ?array

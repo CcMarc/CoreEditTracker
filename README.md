@@ -2,7 +2,7 @@
 
 ![CoreEditTracker](https://socialify.git.ci/CcMarc/CoreEditTracker/image?custom_description=See+every+Zen+Cart+core+file+you+changed+and+carry+your+edits+to+the+next+release&description=1&font=Inter&forks=1&issues=1&language=1&name=1&owner=0&pattern=Signal&pulls=1&stargazers=1&theme=Auto)
 
-[![Version](https://badgen.net/badge/version/v1.0.4/0e8a16)](https://github.com/CcMarc/CoreEditTracker/blob/main/CHANGELOG.md) [![PHP](https://badgen.net/badge/php/8.0%2B/777BB4)](https://www.php.net/)
+[![Version](https://badgen.net/badge/version/v1.0.5/0e8a16)](https://github.com/CcMarc/CoreEditTracker/blob/main/CHANGELOG.md) [![PHP](https://badgen.net/badge/php/8.0%2B/777BB4)](https://www.php.net/)
 [![Zen Cart](https://badgen.net/badge/zen%20cart/2.1.0%2B/F6851F)](https://www.zen-cart.com/)
 [![License](https://badgen.net/badge/license/GPL-2.0/blue)](https://www.zen-cart.com/license/2_0.txt)
 [![Last Commit](https://badgen.net/github/last-commit/CcMarc/CoreEditTracker/main)](https://github.com/CcMarc/CoreEditTracker/commits/main)
@@ -121,12 +121,19 @@ A copy of your store on the same server, such as a staging copy, brings the
 live store's database along. The tracker notices that the data folder in it
 belongs to another store. On the first scan the copy gets a data folder and a
 copy of the release zip of its own, and the live store's files are left alone.
+The same goes for a store that got its database from a store in one of its
+subfolders.
 
 If the page says the cache folder could not be tested, check it by hand.
 Place a text file in the folder and try to open it in a browser. You
 should get an error page, not the file. On a server that does not read
 `.htaccess` files (nginx, for one) add a rule that denies web access to
 that folder, or pick a folder outside the web root.
+
+When your store is a subdomain whose web root lies inside another site, the
+folder beside your web root is inside that site. The deny file closes it on
+Apache. On a server that does not read `.htaccess` files, add the rule for
+that site as well, or pick a folder outside both.
 
 ## Reading the list
 
@@ -319,7 +326,7 @@ Edit Tracker > Accept companion plugins, on by default, switches this off.
 ## Translations
 
 All page text lives in language files, in
-`zc_plugins/CoreEditTracker/v1.0.4/admin/includes/languages/english/`:
+`zc_plugins/CoreEditTracker/v1.0.5/admin/includes/languages/english/`:
 
 - `lang.core_edit_tracker.php`: the page itself and the `README.md` placed
   in the export.
@@ -328,7 +335,7 @@ All page text lives in language files, in
 - `extra_definitions/lang.menu.php`: the name and description shown in
   Plugin Manager.
 
-The installer's one message is in `Installer/languages/english/main.php`.
+The installer's messages are in `Installer/languages/english/main.php`.
 
 To translate, copy the files to a folder for your language beside the
 `english` folder, keeping the same layout, and translate the values. The

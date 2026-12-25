@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.4
- * @updated     12-24-2026
+ * @version     1.0.5
+ * @updated     12-25-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -118,7 +118,13 @@ class SecretScreen
         foreach (self::rules() as $rule => $patterns) {
             foreach ($patterns as $pattern) {
                 $subject = ($rule === 'random_string' || $rule === 'hex_string') ? $plain : $line;
-                if (preg_match_all($pattern, $subject, $m, PREG_OFFSET_CAPTURE | PREG_SET_ORDER) < 1) {
+                $count = preg_match_all($pattern, $subject, $m, PREG_OFFSET_CAPTURE | PREG_SET_ORDER);
+                if ($count === false) {
+                    // PHP gave up on a very long line, so all of it counts as a match
+                    $hits[] = [0, strlen($line), $rule];
+                    continue;
+                }
+                if ($count === 0) {
                     continue;
                 }
                 foreach ($m as $set) {

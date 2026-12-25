@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.4
- * @updated     12-24-2026
+ * @version     1.0.5
+ * @updated     12-25-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 if (!defined('IS_ADMIN_FLAG')) {
@@ -85,7 +85,7 @@ foreach ($installedPlugins as $cetKey => $cetPlugin) {
 
 $cetDocRoot = (string)($_SERVER['DOCUMENT_ROOT'] ?? '');
 $cetStorage = new DbStorage($db);
-$cetFolder = DataFolder::choose(DIR_FS_CATALOG, $cetDocRoot, DIR_FS_SQL_CACHE, $cetStorage->getState('folder'));
+$cetFolder = DataFolder::choose(DIR_FS_CATALOG, $cetDocRoot, DIR_FS_SQL_CACHE, $cetStorage->getState('folder'), (string)($cetStorage->getState('release')['id'] ?? ''));
 $cetLayout = new StoreLayout(DIR_FS_CATALOG, DIR_FS_ADMIN, $cetTemplates);
 $cetTracker = new Tracker($cetStorage, $cetLayout, $cetPluginDirs, PROJECT_VERSION_MAJOR, PROJECT_VERSION_MINOR, $cetFolder);
 $cetTracker->storeUrl = DataFolder::storeUrl();

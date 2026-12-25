@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.4
- * @updated     12-24-2026
+ * @version     1.0.5
+ * @updated     12-25-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -74,14 +74,14 @@ class DataFolder
     /**
      * Picks the folder. $saved is the folder on record, kept while it exists and is this store's own.
      * When another store may use it, a folder of this store's own is picked and the one on record is
-     * given in $shared, so the release can be copied from there.
+     * given in $shared, so the release can be copied from there. $releaseId is the release on record.
      */
-    public static function choose(string $catalogDir, string $documentRoot, string $cacheDir, ?array $saved): self
+    public static function choose(string $catalogDir, string $documentRoot, string $cacheDir, ?array $saved, string $releaseId): self
     {
         $shared = null;
         if ($saved !== null && isset($saved['path']) && is_string($saved['path']) && @is_dir($saved['path'])) {
             $shared = new self($saved['path'], !empty($saved['outside']));
-            if (self::isOwn($saved, $catalogDir)) {
+            if (self::isOwn($saved, $catalogDir, $cacheDir)) {
                 return $shared;
             }
         }
@@ -92,6 +92,10 @@ class DataFolder
         if ($folder === null) {
             $options = self::options($catalogDir, $documentRoot, $cacheDir);
             $use = !empty($options['beside']['available']) ? $options['beside'] : $options['cache'];
+            if ($shared === null && $releaseId !== '' && @is_file((new self($options['cache']['path'], false))->zipFile($releaseId))) {
+                // The store was moved to another path, and its cache folder came along
+                $use = $options['cache'];
+            }
             $folder = new self($use['path'], $use['outside']);
         }
         $folder->shared = $shared;
@@ -100,18 +104,22 @@ class DataFolder
 
     /**
      * Whether the folder on record was made for this store. A copied database brings along the folder
-     * of the store it came from. Records of v1.0.3 and earlier do not name their store. There the
-     * folder's own name tells, or its place inside the store. A folder the owner chose had no
-     * subfolder per store then, so it counts as shared.
+     * of the store it came from. Inside this store only the one in its own cache folder counts, whatever
+     * the record says: any other belongs to a store further down, and v1.0.4 could put this store's name
+     * to it. Records of v1.0.3 and earlier do not name their store. There the folder's own name tells. A
+     * folder the owner chose had no subfolder per store then, so it counts as shared.
      */
-    private static function isOwn(array $saved, string $catalogDir): bool
+    private static function isOwn(array $saved, string $catalogDir, string $cacheDir): bool
     {
-        if (isset($saved['store'])) {
-            return $saved['store'] === self::storeKey($catalogDir);
+        if (isset($saved['store']) && $saved['store'] !== self::storeKey($catalogDir)) {
+            return false;
         }
         $catalog = (string)realpath($catalogDir);
-        $real = (string)realpath($saved['path']);
-        return basename($real) === self::storeKey($catalog) || self::isInside($saved['path'], $catalogDir) || self::isInside($real, $catalog);
+        $real = realpath($saved['path']);
+        if (self::isInside($saved['path'], $catalogDir) || self::isInside((string)$real, $catalog)) {
+            return $real !== false && $real === realpath(rtrim($cacheDir, '/') . '/' . self::FOLDER_NAME);
+        }
+        return isset($saved['store']) || basename((string)$real) === self::storeKey($catalog);
     }
 
     /**

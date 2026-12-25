@@ -3,6 +3,26 @@
 File headers (`@version` / `@updated`) record the release that last modified
 each file, not the current release, the same convention as Zen Cart core.
 
+## v1.0.5 (12-25-2026)
+
+Data folder
+
+- Bug fix: a store no longer removes the release zip of a store in one of its
+  subfolders. That could happen when its database was a copy of that store's
+  database. It gets its own data folder and its own copy, also when it was
+  already upgraded to v1.0.4.
+- A store that was moved to another path finds the release zip in its own
+  cache folder and does not ask for it again.
+- When the upgrade cannot copy the release zip, a message says so.
+- README: a note for a subdomain whose web root lies inside another site.
+
+Other
+
+- The screen for passwords and keys also flags a line that is too long for
+  PHP to check.
+- The manifest names the oldest Zen Cart version, for the check that Zen Cart
+  3.0.0 adds.
+
 ## v1.0.4 (12-24-2026)
 
 Release zip

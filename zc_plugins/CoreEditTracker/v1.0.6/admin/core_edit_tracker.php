@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.5
- * @updated     12-25-2026
+ * @version     1.0.6
+ * @updated     12-26-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 if (!defined('IS_ADMIN_FLAG')) {
@@ -23,6 +23,7 @@ use Zencart\Plugins\Admin\CoreEditTracker\ExportBuilder;
 use Zencart\Plugins\Admin\CoreEditTracker\LineDiff;
 use Zencart\Plugins\Admin\CoreEditTracker\PathRules;
 use Zencart\Plugins\Admin\CoreEditTracker\ReleaseZip;
+use Zencart\Plugins\Admin\CoreEditTracker\SecretScreen;
 use Zencart\Plugins\Admin\CoreEditTracker\StoreLayout;
 use Zencart\Plugins\Admin\CoreEditTracker\Tracker;
 
@@ -238,7 +239,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $messageStack->add_session(CET_MSG_BAD_REQUEST, 'error');
     }
     if ($cetTracker->copiedFrom !== '') {
-        $messageStack->add_session(sprintf(CET_MSG_OWN_FOLDER, $cetEsc($cetTracker->folder->path), $cetEsc($cetTracker->copiedFrom)), 'caution');
+        $messageStack->add_session($cetAction === 'remove_release'
+            ? sprintf(CET_MSG_COPY_LEFT, $cetEsc($cetTracker->copiedFrom))
+            : sprintf(CET_MSG_OWN_FOLDER, $cetEsc($cetTracker->folder->path), $cetEsc($cetTracker->copiedFrom)), 'caution');
     }
     zen_redirect($cetUrl($cetReturn));
 }
@@ -248,6 +251,10 @@ $cetRelease = $cetTracker->release();
 $cetScans = $cetRelease === null ? [] : $cetTracker->lastScans();
 $cetScan = $cetScans[0]['data'] ?? null;
 $cetView = (isset($_GET['view']) && in_array($_GET['view'], ['compare', 'export', 'folder'], true)) ? $_GET['view'] : 'list';
+if ($cetView === 'export' && $cetScan !== null && !$cetTracker->isCurrent($cetScan)) {
+    // The last scan is from before an upgrade of the tracker. The page scans when it opens on the list.
+    zen_redirect($cetUrl());
+}
 $cetAutoScan = $cetRelease !== null && $cetView === 'list' && !isset($_GET['done']);
 $cetGroups = ['edit', 'override', 'owned', 'missing', 'changed', 'all'];
 $cetGroup = (isset($_GET['group']) && in_array($_GET['group'], $cetGroups, true)) ? $_GET['group'] : 'edit';
@@ -384,7 +391,7 @@ $cetPair = static function (string $path, array $row, string $against) use ($cet
 
 $cetFolderPanel = static function (bool $wide = false) use ($cetFolder, $cetFolderStatus, $cetEsc, $cetTip, $cetDocRoot): void {
     $options = DataFolder::options(DIR_FS_CATALOG, $cetDocRoot, DIR_FS_SQL_CACHE);
-    $current = 'custom';
+    $current = $cetFolder->outsideWebRoot ? 'custom' : 'cache';
     foreach ($options as $key => $option) {
         if ($option['path'] === $cetFolder->path) {
             $current = $key;
@@ -743,13 +750,17 @@ if ($cetRelease === null) {
         $cetSlash = strrpos($cetPath, '/');
 
         $cetData = $cetPair($cetPath, $cetRow, $cetAgainst);
-        $cetSecretHidden = $cetData['state'] === 'ok' && !empty($cetRow['sec']) && !$cetReveal;
+        $cetSecret = false;
+        $cetSecretHidden = false;
         $cetDiff = null;
         $cetShown = null;
         if ($cetData['state'] === 'ok') {
             $cetLeftLines = LineDiff::split($cetData['left']);
             $cetRightLines = LineDiff::split($cetData['right']);
             $cetDiff = LineDiff::compare($cetLeftLines, $cetRightLines, ['eol' => true, 'ws' => $cetWs]);
+            // Screened here as well, because the file can have changed since the last scan.
+            $cetSecret = !empty($cetRow['sec']) || SecretScreen::flags(LineDiff::changedLines($cetRightLines, $cetDiff));
+            $cetSecretHidden = $cetSecret && !$cetReveal;
             $cetShown = DiffView::render($cetLeftLines, $cetRightLines, [
                 'result' => $cetDiff,
                 'context' => $cetFull ? -1 : 4,
@@ -830,7 +841,7 @@ if ($cetRelease === null) {
                 <?php if ($cetData['state'] !== 'ok') { ?>
                     <div class="cet-card"><div class="cet-card-body"><?= $cetEsc($cetText('CET_VIEW_', $cetData['state'])) ?></div></div>
                 <?php } else { ?>
-                    <?php if (!empty($cetRow['sec'])) { ?>
+                    <?php if ($cetSecret) { ?>
                         <p class="cet-warn-text"><?= $cetEsc($cetSecretHidden ? CET_VIEW_SECRET : CET_VIEW_SECRET_SHOWN) ?>
                             <?php if ($cetSecretHidden) { ?><a href="<?= $cetLink(['reveal' => true]) ?>"><?= $cetEsc(CET_VIEW_REVEAL) ?></a><?php } ?></p>
                     <?php } ?>

@@ -2,7 +2,7 @@
 
 ![CoreEditTracker](https://socialify.git.ci/CcMarc/CoreEditTracker/image?custom_description=See+every+Zen+Cart+core+file+you+changed+and+carry+your+edits+to+the+next+release&description=1&font=Inter&forks=1&issues=1&language=1&name=1&owner=0&pattern=Signal&pulls=1&stargazers=1&theme=Auto)
 
-[![Version](https://badgen.net/badge/version/v1.0.5/0e8a16)](https://github.com/CcMarc/CoreEditTracker/blob/main/CHANGELOG.md) [![PHP](https://badgen.net/badge/php/8.0%2B/777BB4)](https://www.php.net/)
+[![Version](https://badgen.net/badge/version/v1.0.6/0e8a16)](https://github.com/CcMarc/CoreEditTracker/blob/main/CHANGELOG.md) [![PHP](https://badgen.net/badge/php/8.0%2B/777BB4)](https://www.php.net/)
 [![Zen Cart](https://badgen.net/badge/zen%20cart/2.1.0%2B/F6851F)](https://www.zen-cart.com/)
 [![License](https://badgen.net/badge/license/GPL-2.0/blue)](https://www.zen-cart.com/license/2_0.txt)
 [![Last Commit](https://badgen.net/github/last-commit/CcMarc/CoreEditTracker/main)](https://github.com/CcMarc/CoreEditTracker/commits/main)
@@ -66,11 +66,15 @@ registers the admin page. It writes no store file.
 
 Upload the new version folder beside the installed one and use **Upgrade**
 in Plugin Manager. The release zip, your scans and the data folder are kept.
+The first scan after an upgrade compares every edited file again, so it takes
+longer once.
 
 When you come from v1.0.3 or earlier and had picked a data folder yourself,
 the upgrade makes a subfolder for this store in it and copies the release zip
-there. The old copy stays, because another store may use it, and a message
-says where it is. If you have one store, you can delete it.
+there. The same goes when you come from v1.0.5 or earlier and your store's
+cache setting leads to another folder than `cache/` in your store. The old
+copy stays, because another store may use it, and a message says where it is.
+If you have one store, you can delete it.
 
 ## First run
 
@@ -113,6 +117,8 @@ button, under Data folder. The zip moves with it.
 - **Store cache folder.** `cache/core_edit_tracker/` inside your store,
   closed by a deny file. The tracker tests it by requesting a small test
   file through your store's own address and shows the result on the page.
+  When your store's cache setting (`DIR_FS_SQL_CACHE`) leads to another
+  folder, the tracker makes a subfolder there, one for each store.
 - **A folder you choose.** It must exist, sit outside the web root and be
   writable by the web server. The tracker makes its own subfolder there, one
   for each store, so several stores can use the same folder.
@@ -264,7 +270,7 @@ class CoreEditTrackerHelper
                 'path' => '{admin}/orders.php',
                 'label' => 'My Plugin',
                 'note' => 'replaced with a fixed copy',
-                'base' => 'bases/orders.php.base',
+                'base' => 'bases/orders.base',
                 'base_sha256' => '9b1c0e4f...',
                 'base_plugin' => 'MyPlugin',
             ],
@@ -292,10 +298,11 @@ class CoreEditTrackerHelper
   against your copy alone, and is exported with your copy beside it under
   the ending `.PLUGIN`.
 - A base is used only when its path stays inside that folder, it is not a
-  symbolic link or a configure file, its name has no PHP file ending, it
-  reads as text and its hash matches. Keep your bases in a folder the web
-  cannot fetch. The tracker reads a base as text and never requests it
-  over the web.
+  symbolic link or a configure file, no part of its name is a PHP ending, it
+  reads as text and its hash matches. A name such as `orders.php.base` is
+  refused, because some servers would run it. Keep your bases in a folder
+  the web cannot fetch. The tracker reads a base as text and never requests
+  it over the web.
 - Marker endings name backup copies kept beside a file, so they are shown
   on that file's line and not as files of their own. They are matched
   without regard to case. A trailing `*` matches anything after it, so
@@ -326,7 +333,7 @@ Edit Tracker > Accept companion plugins, on by default, switches this off.
 ## Translations
 
 All page text lives in language files, in
-`zc_plugins/CoreEditTracker/v1.0.5/admin/includes/languages/english/`:
+`zc_plugins/CoreEditTracker/v1.0.6/admin/includes/languages/english/`:
 
 - `lang.core_edit_tracker.php`: the page itself and the `README.md` placed
   in the export.
@@ -350,8 +357,9 @@ ship with the plugin, credited here and in the files themselves.
 Plugin Manager > Un-Install removes the admin page, the setting, both
 tables and the release zip the tracker stored for this store. Any other
 file you placed in the data folder is kept, and so is the folder when it
-is not empty. Another store's release zip is never removed. No store file is
-touched.
+is not empty. Another store's release zip is never removed. When a copy of
+yours stays because another store may use it, a message says where it is. No
+store file is touched.
 
 ## Support
 

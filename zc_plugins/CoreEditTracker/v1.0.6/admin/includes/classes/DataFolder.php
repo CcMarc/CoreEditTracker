@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.5
- * @updated     12-25-2026
+ * @version     1.0.6
+ * @updated     12-26-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -23,7 +23,7 @@ if (!defined('IS_ADMIN_FLAG')) {
  * store's path so stores that share a web root never share a folder. When that cannot be written
  * it is a folder inside the store's cache folder, closed to the web by deny files and holding
  * unguessable file names. The owner can also pick a folder outside the web root. It gets a
- * subfolder per store as well.
+ * subfolder per store as well, and so does any cache folder but the store's own.
  *
  * Folders are looked at quietly (@), because open_basedir can keep PHP out of them.
  */
@@ -58,17 +58,32 @@ class DataFolder
             $out['beside'] = ['path' => $beside, 'outside' => true, 'available' => self::canWrite($beside)];
         }
         $cache = rtrim($cacheDir, '/') . '/' . self::FOLDER_NAME . '/';
-        if (!self::isInside($cacheDir, $catalogDir) && !self::isInside((string)realpath($cacheDir), (string)$catalog)) {
-            // A cache folder outside the store can serve several stores.
+        if (!self::isOwnCache($cacheDir, $catalogDir)) {
+            // Any other cache folder can be another store's, or serve several.
             $cache .= self::storeKey((string)$catalog) . '/';
         }
         $out['cache'] = ['path' => $cache, 'outside' => false, 'available' => self::canWrite($cache)];
         return $out;
     }
 
+    /**
+     * Whether this is the folder named cache in the store itself. The setting can lead to any other one,
+     * also to the cache folder of a store further down.
+     */
+    private static function isOwnCache(string $cacheDir, string $catalogDir): bool
+    {
+        return self::plain($cacheDir) === self::plain($catalogDir) . '/cache'
+            || self::plain((string)@realpath($cacheDir)) === self::plain((string)realpath($catalogDir)) . '/cache';
+    }
+
     private static function isInside(string $path, string $root): bool
     {
-        return str_starts_with(str_replace('\\', '/', $path) . '/', rtrim(str_replace('\\', '/', $root), '/') . '/');
+        return str_starts_with(self::plain($path) . '/', self::plain($root) . '/');
+    }
+
+    private static function plain(string $path): string
+    {
+        return rtrim(str_replace('\\', '/', $path), '/');
     }
 
     /**
@@ -81,7 +96,7 @@ class DataFolder
         $shared = null;
         if ($saved !== null && isset($saved['path']) && is_string($saved['path']) && @is_dir($saved['path'])) {
             $shared = new self($saved['path'], !empty($saved['outside']));
-            if (self::isOwn($saved, $catalogDir, $cacheDir)) {
+            if (self::isOwn($saved, $catalogDir)) {
                 return $shared;
             }
         }
@@ -92,9 +107,13 @@ class DataFolder
         if ($folder === null) {
             $options = self::options($catalogDir, $documentRoot, $cacheDir);
             $use = !empty($options['beside']['available']) ? $options['beside'] : $options['cache'];
-            if ($shared === null && $releaseId !== '' && @is_file((new self($options['cache']['path'], false))->zipFile($releaseId))) {
-                // The store was moved to another path, and its cache folder came along
-                $use = $options['cache'];
+            if ($shared === null && $releaseId !== '') {
+                $moved = self::cameAlong($options['cache']['path'], $cacheDir, (string)($saved['path'] ?? ''), $releaseId);
+                if ($moved !== null && $moved->path === $options['cache']['path']) {
+                    $use = $options['cache'];
+                } else {
+                    $shared = $moved;
+                }
             }
             $folder = new self($use['path'], $use['outside']);
         }
@@ -103,23 +122,43 @@ class DataFolder
     }
 
     /**
-     * Whether the folder on record was made for this store. A copied database brings along the folder
-     * of the store it came from. Inside this store only the one in its own cache folder counts, whatever
-     * the record says: any other belongs to a store further down, and v1.0.4 could put this store's name
-     * to it. Records of v1.0.3 and earlier do not name their store. There the folder's own name tells. A
-     * folder the owner chose had no subfolder per store then, so it counts as shared.
+     * The folder in the cache folder that has the release, after the store was moved to another path and
+     * its cache folder came along. It can still be named after the old path.
      */
-    private static function isOwn(array $saved, string $catalogDir, string $cacheDir): bool
+    private static function cameAlong(string $own, string $cacheDir, string $oldPath, string $releaseId): ?self
+    {
+        $top = rtrim($cacheDir, '/') . '/' . self::FOLDER_NAME . '/';
+        foreach ([$own, $top, $top . basename($oldPath)] as $path) {
+            $folder = new self($path, false);
+            if (@is_file($folder->zipFile($releaseId))) {
+                return $folder;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether the folder on record was made for this store, since a copied database brings along the
+     * folder of the store it came from. A folder named after this store is its own, and so is the one in
+     * its own cache folder. Any other one inside the store can belong to a store further down, whatever
+     * the record and the cache setting say: v1.0.4 could put this store's name to it. Records of v1.0.3
+     * and earlier do not name their store. A folder the owner chose had no subfolder per store then, so
+     * it counts as shared.
+     */
+    private static function isOwn(array $saved, string $catalogDir): bool
     {
         if (isset($saved['store']) && $saved['store'] !== self::storeKey($catalogDir)) {
             return false;
         }
         $catalog = (string)realpath($catalogDir);
-        $real = realpath($saved['path']);
-        if (self::isInside($saved['path'], $catalogDir) || self::isInside((string)$real, $catalog)) {
-            return $real !== false && $real === realpath(rtrim($cacheDir, '/') . '/' . self::FOLDER_NAME);
+        $real = (string)@realpath($saved['path']);
+        if (basename($real) === self::storeKey($catalog)) {
+            return true;
         }
-        return isset($saved['store']) || basename((string)$real) === self::storeKey($catalog);
+        if (self::isInside($saved['path'], $catalogDir) || self::isInside($real, $catalog)) {
+            return basename($saved['path']) === self::FOLDER_NAME && self::isOwnCache(dirname($saved['path']), $catalogDir);
+        }
+        return isset($saved['store']);
     }
 
     /**
@@ -219,7 +258,7 @@ class DataFolder
             return ['result' => 'outside', 'detail' => ''];
         }
         $catalog = realpath($catalogDir);
-        $real = realpath($this->path);
+        $real = @realpath($this->path);
         if ($catalog === false || $real === false || !str_starts_with($real . '/', rtrim($catalog, '/') . '/')) {
             return ['result' => 'untested', 'detail' => 'not_in_store'];
         }
@@ -294,16 +333,16 @@ class DataFolder
      */
     public function ensure(): bool
     {
-        if (!is_dir($this->path)) {
+        if (!@is_dir($this->path)) {
             $parent = dirname(rtrim($this->path, '/'));
-            if (!is_dir($parent) && str_starts_with(basename($parent), self::FOLDER_NAME)) {
+            if (!@is_dir($parent) && str_starts_with(basename($parent), self::FOLDER_NAME)) {
                 $grand = dirname($parent);
-                if (!is_dir($grand) || !is_writable($grand) || !mkdir($parent, 0775)) {
+                if (!@is_dir($grand) || !is_writable($grand) || !mkdir($parent, 0775)) {
                     return false;
                 }
                 chmod($parent, 0775);
             }
-            if (!is_dir($parent) || !is_writable($parent) || !mkdir($this->path, 0775)) {
+            if (!@is_dir($parent) || !is_writable($parent) || !mkdir($this->path, 0775)) {
                 return false;
             }
             // Group writable so an owner in the web server's group can place a zip here.
@@ -392,11 +431,19 @@ class DataFolder
     public function holding(string $id): ?self
     {
         foreach ([$this, $this->shared] as $folder) {
-            if ($folder !== null && is_file($folder->zipFile($id))) {
+            if ($folder !== null && @is_file($folder->zipFile($id))) {
                 return $folder;
             }
         }
         return null;
+    }
+
+    /**
+     * The shared folder's path when a copy of the release is in it, or ''. That copy is never removed.
+     */
+    public function leftCopy(string $id): string
+    {
+        return $id !== '' && $this->shared !== null && @is_file($this->shared->zipFile($id)) ? $this->shared->path : '';
     }
 
     /**
@@ -442,7 +489,7 @@ class DataFolder
     public function remove(string $id): void
     {
         foreach ([$this->zipFile($id), $this->manifestFile($id)] as $file) {
-            if (is_file($file)) {
+            if (@is_file($file)) {
                 unlink($file);
             }
         }
@@ -453,7 +500,7 @@ class DataFolder
      */
     public function placedZips(): array
     {
-        if (!is_dir($this->path) || !is_readable($this->path)) {
+        if (!@is_dir($this->path) || !is_readable($this->path)) {
             return [];
         }
         $found = [];
@@ -490,7 +537,7 @@ class DataFolder
         }
         $this->remove($id);
         $folder = rtrim($this->path, '/');
-        while (preg_match('~^(' . self::FOLDER_NAME . '(_data)?|store-[0-9a-f]{16})$~', basename($folder)) === 1 && is_dir($folder)) {
+        while (preg_match('~^(' . self::FOLDER_NAME . '(_data)?|store-[0-9a-f]{16})$~', basename($folder)) === 1 && @is_dir($folder)) {
             if (array_diff((array)scandir($folder), ['.', '..', '.htaccess', 'index.html']) !== []) {
                 return;
             }

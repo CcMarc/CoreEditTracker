@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.0
- * @updated     11-21-2026
+ * @version     1.0.6
+ * @updated     12-26-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -33,7 +33,7 @@ class Scanner
     private array $previous;
     private array $hashes;
     private bool $full;
-    private bool $sameRelease;
+    private bool $reuse;
     private array $dirCache = [];
     private int $filesRead = 0;
     private ?array $shipped = null;
@@ -41,8 +41,9 @@ class Scanner
     /**
      * $previous holds the rows of the last scan the owner looked at (for the change marks), $hashes the
      * rows of the newest saved scan (for reusing hashes). They differ only after an export's rescan.
+     * $reuse says whether the results in $hashes still hold for a file that did not change.
      */
-    public function __construct(StoreLayout $layout, array $manifest, ReleaseZip $zip, array $companion, array $previous, bool $full, bool $sameRelease, ?array $hashes = null)
+    public function __construct(StoreLayout $layout, array $manifest, ReleaseZip $zip, array $companion, array $previous, bool $full, bool $reuse, ?array $hashes = null)
     {
         $this->layout = $layout;
         $this->manifest = $manifest;
@@ -51,7 +52,7 @@ class Scanner
         $this->previous = $previous;
         $this->hashes = $hashes ?? $previous;
         $this->full = $full;
-        $this->sameRelease = $sameRelease;
+        $this->reuse = $reuse;
     }
 
     public function run(): array
@@ -231,7 +232,7 @@ class Scanner
     private function originalOf(string $path, string $abs, array $row, string $dir, string $defaultDir, string $template): string
     {
         $prev = $this->hashes[$path] ?? null;
-        if ($prev !== null && $this->sameRelease && ($prev['g'] ?? '') === 'override' && ($prev['h'] ?? '') === $row['h']
+        if ($prev !== null && $this->reuse && ($prev['g'] ?? '') === 'override' && ($prev['h'] ?? '') === $row['h']
             && !empty($prev['def']) && isset($this->manifest[$prev['def']])) {
             return (string)$prev['def'];
         }
@@ -309,7 +310,7 @@ class Scanner
     private function diffInfo(string $path, string $abs, array $row, ?string $left): array
     {
         $prev = $this->hashes[$path] ?? null;
-        if ($prev !== null && $this->sameRelease && ($prev['h'] ?? '') === $row['h'] && ($prev['g'] ?? '') !== 'stock'
+        if ($prev !== null && $this->reuse && ($prev['h'] ?? '') === $row['h'] && ($prev['g'] ?? '') === $row['g']
             && ($prev['def'] ?? '') === ($row['def'] ?? '') && (isset($prev['a']) || isset($prev['bin']) || isset($prev['big']))) {
             return array_intersect_key($prev, ['a' => 1, 'd' => 1, 'sec' => 1, 'bin' => 1, 'big' => 1, 'eol' => 1]);
         }
@@ -325,17 +326,11 @@ class Scanner
         }
         $right = LineDiff::split($store);
         $result = LineDiff::compare(LineDiff::split($left), $right);
-        $addedLines = [];
-        foreach ($result['modB'] as $i => $changed) {
-            if ($changed) {
-                $addedLines[] = $right[$i];
-            }
-        }
         $info = ['a' => $result['added'], 'd' => $result['removed']];
         if ($left !== '' && str_replace("\r\n", "\n", $left) === str_replace("\r\n", "\n", $store)) {
             $info['eol'] = 1;
         }
-        if (SecretScreen::flags($addedLines)) {
+        if (SecretScreen::flags(LineDiff::changedLines($right, $result))) {
             $info['sec'] = 1;
         }
         return $info;

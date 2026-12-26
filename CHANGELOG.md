@@ -3,6 +3,42 @@
 File headers (`@version` / `@updated`) record the release that last modified
 each file, not the current release, the same convention as Zen Cart core.
 
+## v1.0.6 (12-26-2026)
+
+Passwords and keys
+
+- Bug fix: the better screen of v1.0.4 and v1.0.5 also reaches a store that
+  upgrades. A file that an earlier version had scanned kept its old result, so
+  a password in it was shown in Compare and went into the export. An export
+  you made before can hold such a file. The first scan after the upgrade
+  compares every edited file again, so it takes longer once.
+- Compare also screens the lines it shows. It went by the last scan alone
+  before, and missed a password added to the file after it.
+
+Data folder
+
+- Bug fix: a store whose cache setting leads into another store no longer
+  removes the release zip of that store. In any cache folder but its own
+  `cache/`, each store has its own subfolder.
+- When the cache setting of a store changes, the tracker goes on using the
+  data folder it has.
+- When an old copy of the release zip stays because another store may use it,
+  a message says where it is, also after you add another zip, remove the zip
+  or uninstall.
+- No PHP warnings when the cache setting leads to a folder that `open_basedir`
+  keeps PHP out of.
+
+Export
+
+- Bug fix: a template file whose name is not valid UTF-8, such as an image with
+  an umlaut that was uploaded in an older encoding, no longer leaves
+  `MANIFEST.json` empty. Such a file was also listed as changed at every scan.
+
+Other
+
+- README: the example for plugin authors gave the base a name that the tracker
+  refuses. It has one that works now.
+
 ## v1.0.5 (12-25-2026)
 
 Data folder

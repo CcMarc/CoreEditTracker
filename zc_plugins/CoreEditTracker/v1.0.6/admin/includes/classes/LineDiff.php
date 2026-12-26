@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.0
- * @updated     11-21-2026
+ * @version     1.0.6
+ * @updated     12-26-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -58,6 +58,14 @@ class LineDiff
     {
         $d = new self();
         return $d->run($left, $right, !empty($options['eol']), !empty($options['ws']));
+    }
+
+    /**
+     * The lines of the right side that a compare() result marks as added or changed.
+     */
+    public static function changedLines(array $right, array $result): array
+    {
+        return array_values(array_intersect_key($right, array_filter($result['modB'])));
     }
 
     private static function key(string $line, bool $eol, bool $ws): string

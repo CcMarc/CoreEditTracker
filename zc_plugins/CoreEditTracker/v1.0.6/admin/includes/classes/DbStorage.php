@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.0
- * @updated     11-21-2026
+ * @version     1.0.6
+ * @updated     12-26-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -22,6 +22,7 @@ if (!defined('IS_ADMIN_FLAG')) {
 class DbStorage implements Storage
 {
     public const KEEP_SCANS = 10;
+    private const RAW = 'base64:';
 
     private $db;
 
@@ -70,13 +71,34 @@ class DbStorage implements Storage
             if (!is_array($data)) {
                 continue;
             }
+            foreach (['rows', 'added'] as $list) {
+                $data[$list] = self::withPaths((array)($data[$list] ?? []), static fn(string $path): string => str_starts_with($path, self::RAW)
+                    ? (string)base64_decode(substr($path, strlen(self::RAW))) : $path);
+            }
             $scans[] = ['id' => (int)$row['scan_id'], 'at' => strtotime((string)$row['scanned_at']), 'kind' => (string)$row['scan_kind'], 'data' => $data];
         }
         return $scans;
     }
 
+    /**
+     * A file name can hold bytes that are not valid UTF-8, which JSON cannot carry. Such a path is kept
+     * in base64, so the next scan finds the file again.
+     */
+    private static function withPaths(array $rows, callable $change): array
+    {
+        $out = [];
+        foreach ($rows as $path => $row) {
+            $out[$change((string)$path)] = $row;
+        }
+        return $out;
+    }
+
     public function saveScan(array $data): int
     {
+        foreach (['rows', 'added'] as $list) {
+            $data[$list] = self::withPaths((array)($data[$list] ?? []), static fn(string $path): string => mb_check_encoding($path, 'UTF-8')
+                ? $path : self::RAW . base64_encode($path));
+        }
         $blob = base64_encode((string)gzcompress((string)json_encode($data, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), 6));
         $this->db->Execute(
             "INSERT INTO " . TABLE_CORE_EDIT_TRACKER_SCANS . " (scanned_at, scan_kind, scan_data)

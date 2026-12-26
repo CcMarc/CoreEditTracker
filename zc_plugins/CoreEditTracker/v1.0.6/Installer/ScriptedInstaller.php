@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.5
- * @updated     12-25-2026
+ * @version     1.0.6
+ * @updated     12-26-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 if (!defined('IS_ADMIN_FLAG')) {
@@ -40,6 +40,9 @@ class ScriptedInstaller extends ScriptedInstallBase
             // After the database was copied from another store the record can miss a folder made here.
             foreach ($folder::options(DIR_FS_CATALOG, (string)($_SERVER['DOCUMENT_ROOT'] ?? ''), DIR_FS_SQL_CACHE) as $option) {
                 (new \Zencart\Plugins\Admin\CoreEditTracker\DataFolder($option['path'], $option['outside']))->removeOwnFiles($id);
+            }
+            if ($folder->leftCopy($id) !== '') {
+                $this->tell(CORE_EDIT_TRACKER_UNINSTALL_COPY_LEFT, $folder->leftCopy($id));
             }
         }
         zen_deregister_admin_pages(['toolsCoreEditTracker', 'configCoreEditTracker']);
@@ -108,13 +111,11 @@ class ScriptedInstaller extends ScriptedInstallBase
         if (!$this->loadDataFolder()) {
             return;
         }
-        global $messageStack;
         $folder = $this->dataFolder();
         $holder = $folder->holding($this->releaseId());
         $taken = $folder->takeOver($this->releaseId());
         if ($holder !== null && $holder !== $folder) {
-            $message = $taken ? CORE_EDIT_TRACKER_INSTALL_OWN_FOLDER : CORE_EDIT_TRACKER_INSTALL_NOT_COPIED;
-            $messageStack->add_session(sprintf($message, $folder->path, $holder->path), 'caution');
+            $this->tell($taken ? CORE_EDIT_TRACKER_INSTALL_OWN_FOLDER : CORE_EDIT_TRACKER_INSTALL_NOT_COPIED, $folder->path, $holder->path);
         }
         if (!$taken) {
             return;
@@ -122,6 +123,14 @@ class ScriptedInstaller extends ScriptedInstallBase
         $this->writeState('folder', $folder->toState(DIR_FS_CATALOG));
         $check = $folder->probe(DIR_FS_CATALOG, $folder::storeUrl()) + ['path' => $folder->path, 'at' => time()];
         $this->writeState('folder_check', $check);
+    }
+
+    // A message for the next admin page, which prints it as HTML.
+    private function tell(string $message, string ...$paths): void
+    {
+        global $messageStack;
+        $paths = array_map(static fn(string $path): string => htmlspecialchars($path, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $paths);
+        $messageStack->add_session(sprintf($message, ...$paths), 'caution');
     }
 
     private function dataFolder(): \Zencart\Plugins\Admin\CoreEditTracker\DataFolder

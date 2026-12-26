@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.0
- * @updated     11-21-2026
+ * @version     1.0.6
+ * @updated     12-26-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -222,7 +222,7 @@ class ExportBuilder
             'left_out' => $leftOut,
             'reference' => $reference,
         ];
-        $out->addFromString('MANIFEST.json', (string)json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $out->addFromString('MANIFEST.json', (string)json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         // The part of the README about plugin files is only added when the package has any.
         $pluginFiles = array_filter($listed, static fn($item) => isset($item['owner']))
             || array_filter($leftOut, static fn($item) => $item['reason'] === 'owned');

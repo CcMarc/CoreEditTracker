@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.4
- * @updated     12-24-2026
+ * @version     1.0.6
+ * @updated     12-26-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 if (!defined('IS_ADMIN_FLAG')) {
@@ -319,6 +319,7 @@ Some files on this store belong to a plugin.
     'CET_MSG_FOLDER_MOVED' => 'The data folder is now %s.',
     'CET_MSG_FOLDER_REFUSED' => 'The data folder was not changed: %s.',
     'CET_MSG_OWN_FOLDER' => 'The tracker now keeps the release zip of this store in %1$s. The copy in %2$s was left there, because another store may use it. If none does, you can delete it.',
+    'CET_MSG_COPY_LEFT' => 'A copy in %s was left there, because another store may use it. If none does, you can delete it.',
 
     'CET_REASON_ZIP_EXTENSION' => 'PHP has no zip extension on this server',
     'CET_REASON_NOT_A_FILE' => 'the file is empty or missing',

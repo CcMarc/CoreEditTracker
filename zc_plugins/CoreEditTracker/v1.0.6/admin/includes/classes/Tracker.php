@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.4
- * @updated     12-24-2026
+ * @version     1.0.6
+ * @updated     12-26-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -32,7 +32,7 @@ class Tracker
     public string $storeUrl = '';
     public bool $acceptCompanions = true;
     public array $pluginVersions = [];
-    /** Set when the release was copied from a folder that another store may use. */
+    /** The folder where a copy of the release was left, because another store may use it. */
     public string $copiedFrom = '';
 
     public function __construct(Storage $storage, StoreLayout $layout, array $pluginDirs, string $major, string $minor, DataFolder $folder)
@@ -106,6 +106,7 @@ class Tracker
         $old = $this->storage->getState('release');
         if ($old !== null && isset($old['id']) && $old['id'] !== $id) {
             $this->folder->remove((string)$old['id']);
+            $this->copiedFrom = $this->folder->leftCopy((string)$old['id']);
         }
         $this->folder->shared = null;
         $this->storage->setState('folder', $this->folder->toState($this->layout->catalog));
@@ -173,17 +174,17 @@ class Tracker
 
     /**
      * Gives this store its own copy of the release when the folder on record may be another store's.
+     * The folder is put on record in any case: it is a new one after the store was moved to another path.
      */
     private function ownFolder(string $id): bool
     {
-        if ($this->folder->shared === null) {
-            return true;
+        if ($this->folder->shared !== null) {
+            $holder = $this->folder->holding($id);
+            if (!$this->folder->takeOver($id)) {
+                return false;
+            }
+            $this->copiedFrom = ($holder === null || $holder === $this->folder) ? '' : $holder->path;
         }
-        $holder = $this->folder->holding($id);
-        if (!$this->folder->takeOver($id)) {
-            return false;
-        }
-        $this->copiedFrom = ($holder === null || $holder === $this->folder) ? '' : $holder->path;
         $this->storage->setState('folder', $this->folder->toState($this->layout->catalog));
         return true;
     }
@@ -193,6 +194,7 @@ class Tracker
         $release = $this->storage->getState('release');
         if ($release !== null && isset($release['id'])) {
             $this->folder->remove((string)$release['id']);
+            $this->copiedFrom = $this->folder->leftCopy((string)$release['id']);
         }
         $this->storage->setState('release', null);
     }
@@ -230,6 +232,25 @@ class Tracker
     }
 
     /**
+     * Whether the results of a scan still hold: it used the release in use now, and this version of the
+     * tracker made it. Another version can have other rules, above all for what may be a secret.
+     */
+    public function isCurrent(?array $scan): bool
+    {
+        $release = $this->release();
+        return $scan !== null && $release !== null
+            && ($scan['release'] ?? '') === $release['id'] && ($scan['tracker'] ?? '') === self::version();
+    }
+
+    /**
+     * The version of the tracker, which is the name of its folder.
+     */
+    private static function version(): string
+    {
+        return basename(dirname(__DIR__, 3));
+    }
+
+    /**
      * An export's rescan is saved for its hashes, but the change marks of later scans are still
      * counted from the last scan the owner looked at.
      */
@@ -256,11 +277,11 @@ class Tracker
         }
         $hashes = is_array($last) ? ($last['rows'] ?? []) : [];
         $previous = is_array($looked) ? ($looked['rows'] ?? []) : $hashes;
-        $sameRelease = is_array($last) && ($last['release'] ?? '') === $release['id'];
-        $scanner = new Scanner($this->layout, $manifest['files'], $this->releaseZip(), $this->companion(), $previous, $full, $sameRelease, $hashes);
+        $scanner = new Scanner($this->layout, $manifest['files'], $this->releaseZip(), $this->companion(), $previous, $full, $this->isCurrent($last), $hashes);
         $data = $scanner->run();
         $data['release'] = $release['id'];
         $data['version'] = $release['version'];
+        $data['tracker'] = self::version();
         $data['export'] = $forExport;
         $this->storage->saveScan($data);
         return $data;

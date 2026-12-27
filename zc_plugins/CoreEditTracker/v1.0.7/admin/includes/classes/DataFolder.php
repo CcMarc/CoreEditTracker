@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.6
- * @updated     12-26-2026
+ * @version     1.0.7
+ * @updated     12-27-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -68,12 +68,11 @@ class DataFolder
 
     /**
      * Whether this is the folder named cache in the store itself. The setting can lead to any other one,
-     * also to the cache folder of a store further down.
+     * also to the cache folder of a store further down, and so can a link. Only the real paths tell.
      */
     private static function isOwnCache(string $cacheDir, string $catalogDir): bool
     {
-        return self::plain($cacheDir) === self::plain($catalogDir) . '/cache'
-            || self::plain((string)@realpath($cacheDir)) === self::plain((string)realpath($catalogDir)) . '/cache';
+        return self::plain((string)@realpath($cacheDir)) === self::plain((string)realpath($catalogDir)) . '/cache';
     }
 
     private static function isInside(string $path, string $root): bool
@@ -259,7 +258,7 @@ class DataFolder
         }
         $catalog = realpath($catalogDir);
         $real = @realpath($this->path);
-        if ($catalog === false || $real === false || !str_starts_with($real . '/', rtrim($catalog, '/') . '/')) {
+        if ($catalog === false || $real === false || !self::isInside($real, $catalog)) {
             return ['result' => 'untested', 'detail' => 'not_in_store'];
         }
         if (preg_match('~^https?://[^/\s]+~i', $storeUrl) !== 1) {
@@ -277,7 +276,7 @@ class DataFolder
         if (file_put_contents($file, $content) === false) {
             return ['result' => 'untested', 'detail' => 'cannot_write'];
         }
-        $relative = substr($file, strlen(rtrim($catalog, '/')) + 1);
+        $relative = substr(self::plain($file), strlen(self::plain($catalog)) + 1);
         $url = rtrim($storeUrl, '/') . '/' . implode('/', array_map('rawurlencode', explode('/', $relative)));
         $body = '';
         $ch = curl_init($url);

@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.6
- * @updated     12-26-2026
+ * @version     1.0.7
+ * @updated     12-27-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 if (!defined('IS_ADMIN_FLAG')) {
@@ -225,7 +225,8 @@ Paths under `admin/` stand for the store\'s admin folder, whatever its name on t
 2. Take the same file from the newer release. For an override, take the file named in `original_from`.
 3. Apply the owner\'s change to it. Keep everything the newer release changed.
 4. A pair that is not text (an image for example) cannot be merged. Keep the store\'s file.
-5. Return each finished file under its path without the `files/` prefix, ready to place over the newer release. Report every file where the owner\'s change and the newer release touch the same lines.
+5. A pair with `line_endings_only` in `MANIFEST.json` holds no change of the owner. Use the newer release\'s file as it is.
+6. Return each finished file under its path without the `files/` prefix, ready to place over the newer release. Report every file where the owner\'s change and the newer release touch the same lines.
 
 {plugin_section}{configure_section}## What is not here
 

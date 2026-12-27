@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.6
- * @updated     12-26-2026
+ * @version     1.0.7
+ * @updated     12-27-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 if (!defined('IS_ADMIN_FLAG')) {
@@ -104,6 +104,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!is_string($cetToken) || !isset($_SESSION['securityToken']) || !hash_equals((string)$_SESSION['securityToken'], $cetToken)) {
         $messageStack->add_session(CET_MSG_BAD_REQUEST, 'error');
         zen_redirect($cetUrl('done=1'));
+    }
+    // The first scan of a store with many edits can need more time than Zen Cart gives an admin page.
+    $cetTime = (int)ini_get('max_execution_time');
+    if ($cetTime > 0 && $cetTime < 600) {
+        zen_set_time_limit(600);
     }
     $cetAction = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
     $cetReturn = 'done=1';

@@ -3,6 +3,33 @@
 File headers (`@version` / `@updated`) record the release that last modified
 each file, not the current release, the same convention as Zen Cart core.
 
+## v1.0.7 (12-27-2026)
+
+Line endings
+
+- Bug fix: on a store where every file has Windows line endings, for example
+  because its files went through Git on a Windows PC, the scan could run out
+  of time. The page then ended in an error each time it was opened. Such a
+  store is scanned as fast as any other now.
+- A file with other line endings shows the lines you really changed. Before,
+  every line counted as changed.
+- A template file that is an exact copy is no longer marked "Line endings only"
+  as well.
+- The instructions in the export say that a file with other line endings only
+  holds no change to carry over.
+- Files in which most lines differ are compared much faster.
+- A scan and an export have up to ten minutes when Zen Cart gives admin pages
+  less.
+
+Data folder
+
+- When `cache/` in your store is a link to another folder, each store has its
+  own subfolder there. Stores that share such a folder no longer remove each
+  other's release zip. The first time, the old copy stays and a message says
+  where it is.
+- On a Windows server, the page says whether the web can reach the data
+  folder. It could not test the folder before.
+
 ## v1.0.6 (12-26-2026)
 
 Passwords and keys

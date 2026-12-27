@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.6
- * @updated     12-26-2026
+ * @version     1.0.7
+ * @updated     12-27-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -20,8 +20,9 @@ if (!defined('IS_ADMIN_FLAG')) {
  * Compares the store with the release manifest. Reads files, never writes them.
  *
  * Row keys: g group (stock, edit, override, missing, override_gone), s size, t mtime, h sha256, a/d lines
- * added and removed, def the release file an override replaces ('' when it replaces none), own owner
- * label, note owner note, same an override that is an exact copy of the file it replaces, mk markers, sec may hold a secret, bin binary, big too large to compare,
+ * added and removed (line endings apart), eol no line differs apart from its ending, def the release file an
+ * override replaces ('' when it replaces none), own owner label, note owner note, same an override that is an
+ * exact copy of the file it replaces, mk markers, sec may hold a secret, bin binary, big too large to compare,
  * ur unreadable, bv/br/bs base verified, reason and state, chg change since the previous scan.
  */
 class Scanner
@@ -325,9 +326,9 @@ class Scanner
             return ['bin' => 1];
         }
         $right = LineDiff::split($store);
-        $result = LineDiff::compare(LineDiff::split($left), $right);
+        $result = LineDiff::compare(LineDiff::split($left), $right, ['eol' => true]);
         $info = ['a' => $result['added'], 'd' => $result['removed']];
-        if ($left !== '' && str_replace("\r\n", "\n", $left) === str_replace("\r\n", "\n", $store)) {
+        if ($left !== '' && $left !== $store && $info['a'] + $info['d'] === 0) {
             $info['eol'] = 1;
         }
         if (SecretScreen::flags(LineDiff::changedLines($right, $result))) {

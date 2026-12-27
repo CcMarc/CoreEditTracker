@@ -6,8 +6,8 @@
  * @author      Marcopolo
  * @copyright   2026
  * @license     GNU General Public License (GPL) - https://www.zen-cart.com/license/2_0.txt
- * @version     1.0.6
- * @updated     12-26-2026
+ * @version     1.0.7
+ * @updated     12-27-2026
  * @github      https://github.com/CcMarc/CoreEditTracker
  */
 namespace Zencart\Plugins\Admin\CoreEditTracker;
@@ -137,37 +137,56 @@ class LineDiff
     private function run(array $left, array $right, bool $eol = false, bool $ws = false): array
     {
         $map = [];
-        $this->a = [];
+        $a = [];
         foreach ($left as $line) {
             $line = ($eol || $ws) ? self::key((string)$line, $eol, $ws) : $line;
-            $this->a[] = $map[$line] ??= count($map);
+            $a[] = $map[$line] ??= count($map);
         }
-        $this->b = [];
+        $b = [];
         foreach ($right as $line) {
             $line = ($eol || $ws) ? self::key((string)$line, $eol, $ws) : $line;
-            $this->b[] = $map[$line] ??= count($map);
+            $b[] = $map[$line] ??= count($map);
         }
-        $n = count($this->a);
-        $m = count($this->b);
-        $this->modA = array_fill(0, $n + 1, false);
-        $this->modB = array_fill(0, $m + 1, false);
-        if ($n + $m > 2 * self::MAX_LINES) {
-            $this->markAll(0, $n, 0, $m);
-        } else {
+        $modA = array_fill(0, count($a), true);
+        $modB = array_fill(0, count($b), true);
+        if (count($a) + count($b) <= 2 * self::MAX_LINES) {
+            // A line that the other side does not have is changed in any case. When most lines are like that,
+            // only the others are compared, because a file in which every line differs takes the longest.
+            $useA = self::shared($a, $b);
+            $useB = self::shared($b, $a);
+            if (2 * (count($useA) + count($useB)) > count($a) + count($b)) {
+                $useA = $a;
+                $useB = $b;
+            }
+            $this->a = array_values($useA);
+            $this->b = array_values($useB);
+            $n = count($this->a);
+            $m = count($this->b);
+            $this->modA = array_fill(0, $n, false);
+            $this->modB = array_fill(0, $m, false);
             $size = 2 * ($n + $m + 1) + 2;
             $this->down = array_fill(0, $size, 0);
             $this->up = array_fill(0, $size, 0);
             $this->lcs(0, $n, 0, $m);
+            $modA = array_replace($modA, array_combine(array_keys($useA), $this->modA));
+            $modB = array_replace($modB, array_combine(array_keys($useB), $this->modB));
         }
-        array_pop($this->modA);
-        array_pop($this->modB);
         return [
-            'added' => count(array_filter($this->modB)),
-            'removed' => count(array_filter($this->modA)),
-            'modA' => $this->modA,
-            'modB' => $this->modB,
+            'added' => count(array_filter($modB)),
+            'removed' => count(array_filter($modA)),
+            'modA' => $modA,
+            'modB' => $modB,
             'approximate' => $this->approximate,
         ];
+    }
+
+    /**
+     * The lines that the other side has too, under their own keys.
+     */
+    private static function shared(array $lines, array $other): array
+    {
+        $known = array_flip($other);
+        return array_filter($lines, static fn(int $line): bool => isset($known[$line]));
     }
 
     private function markAll(int $lowA, int $upA, int $lowB, int $upB): void
